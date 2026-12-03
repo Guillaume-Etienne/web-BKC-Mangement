@@ -54,6 +54,7 @@
 - ✅ **#053 Anne → H3/F** (24/11). **#078 Brachya** : chambre H3/F retirée (note « SANS logement ») → ligne « No room ». 🔔 **Lui demander bientôt où il loge** (Own accommodation ?).
 - ⬜ **#053 départ à trancher** : F&F (dossier **143600**, mail 15/10 + avis de réservation) = 27/11 → **11/12**, 14 nuits, AF 7126 15:45 ; son formulaire (15/11) = sortie **12/12**, vol 4Z0273 15:45, taxi 13:15 (trop tard). Aucun mail d'Anne avec un nouveau billet → **lui demander** (WhatsApp ou à l'arrivée). Taxi retour en base : 12/12 13:15. En suspens aussi : elle proposait (16/10) de nous **acheter une aile** et de la ramener — gui « j'en parle à ma partenaire », pas de suite trouvée.
 - ⬜ **#053** : ligne logement F&F à créer (14 × 85 = 1 190 €) **et y relier la chambre** — sinon H3/F est facturée à Anne (~70 €/n, comme #070 le 14/11). Gui : « on verra ».
+- ⬜ **#053 cours wing (03/12)** : stage F&F 4×2h confirmé le 15/10, mais les 2 cours saisis (30/11 + 01/12, 2h à 55 €/h = 220 €) sont **sur le compte d'Anne**, sans ligne agence → les relier à une ligne F&F. 28-29/11 non saisis : faits ou pas ? Location wing à **40 €/½ j** (promis 08/10), en « Other » — voir § Location plus bas. Tout est aussi dans les notes de la résa.
 - 🔔 Questions rentabilité (24/11) : **loyer H3 de novembre** absent de `house_rentals` (seul 23/09→23/10, 500 €) → coût invisible en compta ? **North Wind 20/11 de #070** à 0 € client, 18,18 € payés au prestataire (#040 l'a payé 35 €) → offert ou oublié ? Transfert via F&F : 160 − 20 % = 128 € pour 107 € de coût → +21 €/trajet seulement.
 - Libellés logement #040/#070 nettoyés (imprimés sur la facture : plus de « H3/F » ni « grille »). Les transferts s'impriment depuis le taxi (« Transferts aller Maputo - Bilene le … »), pas depuis la note. Réf. F&F : #040 = **143255**, #070 = **144092** (en tête des notes de résa) → à taper dans « agency ref » à la création de la facture. **Règle (gui, 24/11) : toute résa F&F porte sa réf. de dossier dans ses notes dès qu'elle est connue.**
 - 💭 **Envoyer la facture agence par l'app** (demande gui 24/11) : proposé, pas commencé — voir réponse du 24/11.
@@ -802,6 +803,10 @@ erreur. Deux trous du même tonneau, à traiter ensemble :
 
 - ⬜ **Aucun `billable_type` wing** — l'enum a `rental_kite/board/full/surfboard/foilboard` et
   s'arrête là, alors que la fiche vend du WingFoil 60 €/jour.
+  **03/12 : 1er cas réel** — #053 Anne loue la wing complète (02/12 apm), saisie en « Other » faute de
+  type. Promis à Anne : **40 €/½ j** (mail gui du 08/10) → ligne corrigée 55 → 40 en PROD, notes résa +
+  ligne. Proposé : bouton « Wing » (aile + planche) + `rental_wing` / `rental_wing_day` dans Pricing
+  (2 migrations, enum en 2 fichiers). **Attend gui** : tarif public ½ j (40 ou 55 ?) et journée (80 ? 60 ?).
 - ❓ **Choix de modèle à trancher avec gui** : un tarif jour par type d'équipement dans
   `price_items`, ou une grille dégressive au nombre de jours sur le modèle de `price_tiers` (la
   fiche vend aussi des forfaits 6-7 jours). Le second colle à la fiche, le premier est plus simple.
