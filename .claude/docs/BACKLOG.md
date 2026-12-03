@@ -5,7 +5,7 @@
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
 ## 🏄 2026-12-03 — Page moniteur (lien `instructor`) : lisibilité, puis point par élève avant départ
-**Chantier 1 — lisibilité : ✅ codé** (**gui doit pousser**, aucune migration ; build ✅, 1062 tests ✅, **jamais vu à l'écran**).
+**Chantier 1 — lisibilité : ✅ codé** (**gui doit pousser**, aucune migration ; build ✅, 1062 tests ✅ ; **vu à l’écran sur TEST 2026-12-03** — desktop + iframe 390 px, Rémi oct. : semaines, recherche, Wing, tout ouvrir/fermer ; « à venir » non vu, TEST n’a pas de cours futurs).
 Onglet Heures : semaine par semaine, la plus récente en haut ; la semaine en cours est ouverte, les autres repliées (P/G/S + heures + nombre de cours), avec « Tout ouvrir / fermer ». Une ligne par cours (horaire, lettre P/G/S, durée, badge Wing, élèves). Recherche d'élève : elle filtre la liste ET les totaux (« point par élève » sur sa part). Totaux : « dont X h à venir ». `discipline` lue avec les cours (GRANT anon vérifié en PROD) ; la 2e lecture d'Outlook est supprimée. Logique dans `pages/instructorShareWeeks.ts` (+ tests).
 **Chantier 2 — onglet « Mes élèves » : ⏸️ ATTENDRE le feu vert de gui** (décisions 2026-12-03) :
 - Élèves triés par date de départ, détail daté, référence = prépayé (Outlook) ou forfait agence si connue.

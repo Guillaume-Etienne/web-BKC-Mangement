@@ -565,7 +565,8 @@ export default function InstructorSharePage({ instructorId }: Props) {
         {/* Student search — narrows the list and the totals below */}
         <div className="flex items-center gap-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 px-3 py-2">
           <span aria-hidden className="text-gray-400">🔍</span>
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+          {/* type=text: a search input adds its own ✕ next to « Clear » (and iOS shows none) */}
+          <input type="text" inputMode="search" enterKeyHint="search" value={query} onChange={e => setQuery(e.target.value)}
             placeholder={tr.search[lang]} aria-label={tr.search[lang]}
             className="flex-1 min-w-0 bg-transparent py-1.5 text-base text-gray-900 dark:text-gray-100 placeholder-gray-400 outline-none" />
           {searching && (
@@ -629,7 +630,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
 
         {/* Week by week, newest first — one line per lesson */}
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-          <div className="px-5 py-3 border-b bg-blue-50 dark:bg-blue-950/40 flex items-center justify-between gap-2">
+          <div className="px-5 py-3 border-b border-gray-200 dark:border-gray-800 bg-blue-50 dark:bg-blue-950/40 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-blue-800 dark:text-blue-400">{tr.by_day[lang]}</h2>
             {weeks.length > 1 && !searching && (
               <button onClick={() => setAll(!anyOpen)}
