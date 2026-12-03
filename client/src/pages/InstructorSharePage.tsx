@@ -7,6 +7,7 @@ import { todayISO, fromISODate, addDaysISO } from '../utils/dates'
 import { legacySeasonYear } from '../utils/seasonWindow'
 import { loadCheck, retryOnce } from '../utils/shareLoad'
 import { LoadIssueBanner, LoadFailedScreen } from '../components/common/LoadIssueBanner'
+import { type Hours, emptyHours, groupByWeek, defaultOpenWeek, namesMatch, mondayOf } from './instructorShareWeeks'
 
 interface Props { instructorId: string }
 
@@ -14,7 +15,7 @@ interface Props { instructorId: string }
 // pay columns (`instructor_rate`, client price) are revoked for anon, so this
 // page can only ever count hours: leaving them out of the type keeps a future
 // edit from reaching for them.
-type HourLesson = Pick<Lesson, 'id' | 'date' | 'start_time' | 'duration_hours' | 'type' | 'participant_ids'>
+type HourLesson = Pick<Lesson, 'id' | 'date' | 'start_time' | 'duration_hours' | 'type' | 'participant_ids' | 'discipline'>
 
 // Students: anon only gets identity (id, first/last name) from booking_participants,
 // and only those of THIS instructor's lessons (policy 2026-10-11).
@@ -29,7 +30,7 @@ type Intent = {
 }
 type Horizon = '1w' | '2w' | '1m' | 'season'
 
-type DayLesson = { id: string; type: LessonType; hours: number; names: string[]; start: string; end: string }
+type DayLesson = { id: string; date: string; type: LessonType; hours: number; names: string[]; start: string; end: string; wing: boolean }
 
 /** "09:00:00" + 1.5 → "10:30" */
 function addHours(time: string, h: number): string {
@@ -69,6 +70,15 @@ const tr = {
   hours_unit:   { en: 'h',                   fr: 'h',                    pt: 'h' },
   lessons:      { en: 'lessons',             fr: 'cours',                pt: 'aulas' },
   footer:       { en: 'Updated',             fr: 'Mis à jour',           pt: 'Atualizado' },
+  search:       { en: 'Search a student…',   fr: 'Chercher un élève…',   pt: 'Procurar um aluno…' },
+  clear:        { en: 'Clear',               fr: 'Effacer',              pt: 'Limpar' },
+  filtered:     { en: 'Only lessons with',   fr: 'Seulement les cours avec', pt: 'Só as aulas com' },
+  upcoming:     { en: 'upcoming',            fr: 'à venir',              pt: 'por vir' },
+  incl:         { en: 'incl.',               fr: 'dont',                 pt: 'incl.' },
+  this_week:    { en: 'this week',           fr: 'cette semaine',        pt: 'esta semana' },
+  today_lbl:    { en: 'today',               fr: 'aujourd’hui',          pt: 'hoje' },
+  expand_all:   { en: 'Open all',            fr: 'Tout ouvrir',          pt: 'Abrir tudo' },
+  collapse_all: { en: 'Close all',           fr: 'Tout fermer',          pt: 'Fechar tudo' },
   // Outlook (upcoming students)
   outlook:      { en: 'My upcoming students', fr: 'Mes prochains élèves', pt: 'Os meus próximos alunos' },
   h_1w:         { en: '1 week',              fr: '1 semaine',            pt: '1 semana' },
@@ -95,8 +105,6 @@ const LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-FR', pt: 'pt-PT' }
 
 const TYPES: LessonType[] = ['private', 'group', 'supervision']
 
-type Hours = Record<LessonType, number>
-const emptyHours = (): Hours => ({ private: 0, group: 0, supervision: 0 })
 
 /** 1.5 → "1.5", 2 → "2", 0.333 → "0.33": no trailing zeros, no float noise. */
 const fmtH = (n: number) => `${Number(n.toFixed(2))}`
@@ -129,6 +137,21 @@ function dayLabel(iso: string, lang: Lang): string {
   return fromISODate(iso).toLocaleDateString(LOCALE[lang], { weekday: 'short', day: '2-digit', month: '2-digit' })
 }
 
+const LETTER_BG: Record<LessonType, string> = {
+  private: 'bg-blue-600 dark:bg-blue-500', group: 'bg-emerald-600 dark:bg-emerald-500', supervision: 'bg-purple-600 dark:bg-purple-500',
+}
+
+/** Lesson type as one coloured letter (P / G / S — the same initial in EN, FR and PT).
+ *  The totals cards above carry the full word, so they double as the legend. */
+function TypeLetter({ t, label }: { t: LessonType; label: string }) {
+  return (
+    <span title={label} aria-label={label}
+      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] font-bold text-white ${LETTER_BG[t]}`}>
+      {label.charAt(0).toUpperCase()}
+    </span>
+  )
+}
+
 export default function InstructorSharePage({ instructorId }: Props) {
   const [instructor, setInstructor] = useState<Pick<Instructor, 'id' | 'first_name' | 'last_name'> | null>(null)
   const [lessons,    setLessons]    = useState<HourLesson[]>([])
@@ -138,7 +161,6 @@ export default function InstructorSharePage({ instructorId }: Props) {
   const [loadFailed, setLoadFailed] = useState(false)
   const [intents,    setIntents]    = useState<Intent[]>([])
   const [stayDates,  setStayDates]  = useState<Map<string, { check_in: string; check_out: string }>>(new Map())
-  const [discipline, setDiscipline] = useState<Map<string, string>>(new Map())
   // Team load (2026-10-16c): TOTALS only — no booking or student id ever reaches this page.
   const [teamLoad,   setTeamLoad]   = useState<{ day: string; kind: 'kite' | 'wing'; instructor_id: string | null; hours: number }[]>([])
   const [teamNames,  setTeamNames]  = useState<Map<string, string>>(new Map())
@@ -153,6 +175,12 @@ export default function InstructorSharePage({ instructorId }: Props) {
   const today = todayISO()
   const [month,  setMonth]  = useState(monthOf(today))
   const [season, setSeason] = useState(legacySeasonYear(new Date()))
+  // Student search: narrows the list AND the totals (a quick point per student).
+  const [query, setQuery] = useState('')
+  // Weeks whose open/closed state the reader flipped, against the default (see `isOpen`).
+  const [flipped, setFlipped] = useState<Set<string>>(new Set())
+  // Base state of every week before `flipped`: only the default one, all, or none.
+  const [openMode, setOpenMode] = useState<'default' | 'all' | 'none'>('default')
 
   useEffect(() => {
     let alive = true
@@ -165,7 +193,8 @@ export default function InstructorSharePage({ instructorId }: Props) {
         // this to the token's instructor; the filter is for the reader, not the guard.
         supabase
           .from('lessons')
-          .select('id, date, start_time, duration_hours, type, participant_ids')
+          // `discipline` is granted to anon since 2026-10-16b (checked in PROD 2026-12-03).
+          .select('id, date, start_time, duration_hours, type, participant_ids, discipline')
           .eq('instructor_id', instructorId)
           .order('date', { ascending: true }),
       ])
@@ -188,12 +217,11 @@ export default function InstructorSharePage({ instructorId }: Props) {
     if (tab !== 'outlook' || outlookLoaded) return
     setOutlookLoaded(true)
     async function loadOutlook() {
-        const [intRes, datesRes, discRes] = await Promise.all([
+        const [intRes, datesRes] = await Promise.all([
           supabase.from('lesson_intents')
             .select('id, booking_id, participant_id, kind, planned_hours, prepaid_hours, window_start, window_end')
             .eq('instructor_id', instructorId),
           supabase.rpc('instructor_outlook_bookings'),
-          supabase.from('lessons').select('id, discipline').eq('instructor_id', instructorId),
         ])
         if (!intRes.error) setIntents((intRes.data ?? []) as Intent[])
         if (!datesRes.error) {
@@ -211,10 +239,6 @@ export default function InstructorSharePage({ instructorId }: Props) {
         if (!namesRes.error) {
           setTeamNames(new Map(((namesRes.data ?? []) as { id: string; first_name: string }[]).map(i => [i.id, i.first_name])))
         }
-        if (!discRes.error) {
-          setDiscipline(new Map(((discRes.data ?? []) as { id: string; discipline: string }[]).map(l => [l.id, l.discipline])))
-        }
-
     }
     loadOutlook()
   }, [tab, outlookLoaded, instructorId])
@@ -226,31 +250,48 @@ export default function InstructorSharePage({ instructorId }: Props) {
     return [...years].sort((a, b) => b - a)
   }, [lessons])
 
-  // Lessons inside the chosen period.
-  const inPeriod = useMemo(() => {
-    if (mode === 'month') return lessons.filter(l => monthOf(l.date) === month)
-    return lessons.filter(l => l.date >= seasonStart(season) && l.date <= seasonEnd(season))
-  }, [lessons, mode, month, season])
-
-  // Hours per day, in date order.
-  const days = useMemo(() => {
-    const m = new Map<string, { hours: Hours; items: DayLesson[] }>()
-    for (const l of inPeriod) {
-      const d = m.get(l.date) ?? { hours: emptyHours(), items: [] }
-      d.hours[l.type] += l.duration_hours
-      const names = (l.participant_ids ?? [])
+  // Student names of each lesson (what the search looks into).
+  const namesOf = useMemo(() => {
+    const m = new Map<string, string[]>()
+    for (const l of lessons) {
+      m.set(l.id, (l.participant_ids ?? [])
         .map(pid => students.get(pid))
         .filter((g): g is Student => !!g)
-        .map(g => `${displayFirstName(g.first_name)} ${g.last_name}`.trim())
-      d.items.push({
-        id: l.id, type: l.type, hours: l.duration_hours, names,
-        start: l.start_time.slice(0, 5), end: addHours(l.start_time, l.duration_hours),
-      })
-      m.set(l.date, d)
+        .map(g => `${displayFirstName(g.first_name)} ${g.last_name}`.trim()))
     }
-    for (const d of m.values()) d.items.sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end))
-    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-  }, [inPeriod, students])
+    return m
+  }, [lessons, students])
+
+  const periodFrom = mode === 'month' ? `${month}-01` : seasonStart(season)
+  const periodTo   = mode === 'month' ? addDaysISO(`${shiftMonth(month, 1)}-01`, -1) : seasonEnd(season)
+
+  // Lessons inside the chosen period, narrowed to the searched student.
+  const inPeriod = useMemo(() => lessons.filter(l =>
+    l.date >= periodFrom && l.date <= periodTo && namesMatch(namesOf.get(l.id) ?? [], query),
+  ), [lessons, periodFrom, periodTo, namesOf, query])
+
+  // Week by week, newest first (the old flat month list was a wall past ~30 lessons).
+  const weeks = useMemo(() => groupByWeek<DayLesson>(inPeriod.map(l => ({
+    id: l.id, date: l.date, type: l.type, hours: l.duration_hours, names: namesOf.get(l.id) ?? [],
+    start: l.start_time.slice(0, 5), end: addHours(l.start_time, l.duration_hours),
+    wing: (l.discipline ?? 'kite') !== 'kite',
+  })), periodFrom, periodTo), [inPeriod, namesOf, periodFrom, periodTo])
+
+  const openByDefault = defaultOpenWeek(weeks, today)
+  // A search opens every week it found something in: the point is to see them all.
+  const searching = query.trim() !== ''
+  const isOpen = (key: string) => {
+    if (searching) return true
+    const base = openMode === 'all' || (openMode === 'default' && key === openByDefault)
+    return base !== flipped.has(key)
+  }
+  const anyOpen = weeks.some(w => isOpen(w.key))
+  const setAll = (open: boolean) => { setOpenMode(open ? 'all' : 'none'); setFlipped(new Set()) }
+  const toggleWeek = (key: string) => setFlipped(prev => {
+    const next = new Set(prev)
+    if (next.has(key)) next.delete(key); else next.add(key)
+    return next
+  })
 
   // Hours per month (season view).
   const months = useMemo(() => {
@@ -275,6 +316,14 @@ export default function InstructorSharePage({ instructorId }: Props) {
     return t
   }, [inPeriod])
 
+  // Lessons already entered for the coming days (they are entered the day before): counted
+  // in the totals, but said apart so an instructor does not read them as hours given.
+  const upcomingHours = useMemo(() => {
+    const t = emptyHours()
+    for (const l of inPeriod) if (l.date > today) t[l.type] += l.duration_hours
+    return t
+  }, [inPeriod, today])
+
   // ── Outlook: my upcoming students inside the chosen horizon ───────────────────
   const outlook = useMemo(() => {
     const end = horizon === '1w' ? addDaysISO(today, 6) : horizon === '2w' ? addDaysISO(today, 13)
@@ -282,7 +331,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
     // Hours given so far per student and discipline (a lesson with no discipline is a kite lesson).
     const doneBy = new Map<string, number>()
     for (const l of lessons) {
-      const kind = (discipline.get(l.id) ?? 'kite') === 'kite' ? 'kite' : 'wing'
+      const kind = (l.discipline ?? 'kite') === 'kite' ? 'kite' : 'wing'
       for (const pid of l.participant_ids ?? []) {
         const k = `${pid}|${kind}`
         doneBy.set(k, (doneBy.get(k) ?? 0) + l.duration_hours)
@@ -300,7 +349,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
     }).sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name))
     const sum = (k: 'kite' | 'wing') => rows.filter(r => r.kind === k).reduce((s, r) => s + (r.planned_hours ?? 0), 0)
     return { rows, kite: sum('kite'), wing: sum('wing') }
-  }, [intents, stayDates, discipline, lessons, students, horizon, today])
+  }, [intents, stayDates, lessons, students, horizon, today])
 
   // ── Team load: everybody's planned hours, bucketed by day (week in season mode) ──
   const team = useMemo(() => {
@@ -513,16 +562,38 @@ export default function InstructorSharePage({ instructorId }: Props) {
           </div>
         )}
 
+        {/* Student search — narrows the list and the totals below */}
+        <div className="flex items-center gap-2 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 px-3 py-2">
+          <span aria-hidden className="text-gray-400">🔍</span>
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+            placeholder={tr.search[lang]} aria-label={tr.search[lang]}
+            className="flex-1 min-w-0 bg-transparent py-1.5 text-base text-gray-900 dark:text-gray-100 placeholder-gray-400 outline-none" />
+          {searching && (
+            <button onClick={() => setQuery('')}
+              className="text-xs font-medium text-blue-600 dark:text-blue-400 px-2 py-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800">
+              {tr.clear[lang]}
+            </button>
+          )}
+        </div>
+
         {/* Totals */}
         <div className="space-y-3">
           {/* No grand total on purpose: private / group / supervision are paid at different rates. */}
-          <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 capitalize">{periodTitle}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            <span className="capitalize">{periodTitle}</span>
+            {searching && <span className="normal-case"> · {tr.filtered[lang]} « {query.trim()} »</span>}
+          </p>
           <div className="grid grid-cols-3 gap-3">
             {TYPES.map(t => (
               <div key={t} className={`rounded-xl border px-3 py-4 ${typeCard[t]}`}>
-                <p className="text-xs font-medium uppercase tracking-wide opacity-80">{tr[t][lang]}</p>
+                <p className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide">
+                  <TypeLetter t={t} label={tr[t][lang]} /><span className="opacity-80 truncate">{tr[t][lang]}</span>
+                </p>
                 <p className="mt-1 text-2xl md:text-3xl font-bold">{fmtH(totals[t])} {tr.hours_unit[lang]}</p>
                 <p className="text-xs opacity-80">{counts[t]} {tr.lessons[lang]}</p>
+                {upcomingHours[t] > 0 && (
+                  <p className="text-xs opacity-80 italic">{tr.incl[lang]} {fmtH(upcomingHours[t])} {tr.hours_unit[lang]} {tr.upcoming[lang]}</p>
+                )}
               </div>
             ))}
           </div>
@@ -556,40 +627,73 @@ export default function InstructorSharePage({ instructorId }: Props) {
           </div>
         )}
 
-        {/* Day by day */}
+        {/* Week by week, newest first — one line per lesson */}
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
-          <div className="px-5 py-3 border-b bg-blue-50 dark:bg-blue-950/40">
+          <div className="px-5 py-3 border-b bg-blue-50 dark:bg-blue-950/40 flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-blue-800 dark:text-blue-400">{tr.by_day[lang]}</h2>
+            {weeks.length > 1 && !searching && (
+              <button onClick={() => setAll(!anyOpen)}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 px-2 py-1 rounded hover:bg-blue-100 dark:hover:bg-blue-900/40">
+                {anyOpen ? tr.collapse_all[lang] : tr.expand_all[lang]}
+              </button>
+            )}
           </div>
-          {days.length === 0 ? (
+          {weeks.length === 0 ? (
             <p className="text-sm text-gray-400 dark:text-gray-400 italic py-6 text-center">{tr.no_hours[lang]}</p>
           ) : (
             <div className="divide-y divide-gray-200 dark:divide-gray-800">
-              {days.map(([date, d]) => (
-                <div key={date} className={date === today ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}>
-                  <div className="flex items-baseline justify-between px-4 pt-3 pb-1">
-                    <span className="font-bold capitalize text-gray-900 dark:text-gray-100">{dayLabel(date, lang)}</span>
-                    <span className="flex gap-2 text-xs font-bold">
-                      {TYPES.filter(t => d.hours[t] > 0).map(t => (
-                        <span key={t} className={`rounded-full border px-2 py-0.5 ${typeCard[t]}`}>
-                          {tr[t][lang]} {fmtH(d.hours[t])} {tr.hours_unit[lang]}
-                        </span>
-                      ))}
-                    </span>
+              {weeks.map(w => {
+                const open = isOpen(w.key)
+                const current = w.key === mondayOf(today)
+                return (
+                  <div key={w.key}>
+                    <button onClick={() => toggleWeek(w.key)} aria-expanded={open}
+                      className={`w-full flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-left hover:bg-gray-50 dark:hover:bg-gray-800/60 ${current ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}`}>
+                      <span className="w-3 text-gray-400 text-xs" aria-hidden>{open ? '▾' : '▸'}</span>
+                      <span className="font-bold tabular-nums text-gray-900 dark:text-gray-100">{short(w.from)} → {short(w.to)}</span>
+                      {current && <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">{tr.this_week[lang]}</span>}
+                      <span className="ml-auto flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300 tabular-nums">
+                        {TYPES.filter(t => w.hours[t] > 0).map(t => (
+                          <span key={t} className="inline-flex items-center gap-1">
+                            <TypeLetter t={t} label={tr[t][lang]} />{fmtH(w.hours[t])} {tr.hours_unit[lang]}
+                          </span>
+                        ))}
+                        <span className="font-normal text-gray-400">· {w.count} {tr.lessons[lang]}</span>
+                      </span>
+                    </button>
+                    {open && w.days.map(d => {
+                      const isToday = d.date === today
+                      const future = d.date > today
+                      return (
+                        <div key={d.date} className={isToday ? 'bg-amber-50/60 dark:bg-amber-950/20' : ''}>
+                          <p className="px-4 pt-2 pb-0.5 text-xs font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                            <span className="capitalize">{dayLabel(d.date, lang)}</span>
+                            {isToday && <span className="ml-2 normal-case text-amber-700 dark:text-amber-400">{tr.today_lbl[lang]}</span>}
+                            {future && <span className="ml-2 normal-case font-medium italic">{tr.upcoming[lang]}</span>}
+                          </p>
+                          <ul className="pb-1.5">
+                            {d.items.map(it => (
+                              <li key={it.id} className={`flex items-start gap-2 px-4 py-1 text-sm ${future ? 'text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                                <span className="tabular-nums w-[6.5rem] shrink-0">{it.start}–{it.end}</span>
+                                <TypeLetter t={it.type} label={tr[it.type][lang]} />
+                                <span className="tabular-nums w-10 shrink-0 text-right font-semibold">{fmtH(it.hours)} {tr.hours_unit[lang]}</span>
+                                <span className="min-w-0 flex-1 break-words">
+                                  {it.wing && (
+                                    <span className="mr-1.5 rounded px-1 py-px text-[10px] font-bold uppercase bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+                                      {tr.wing[lang]}
+                                    </span>
+                                  )}
+                                  {it.names.length > 0 ? it.names.join(', ') : '—'}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )
+                    })}
                   </div>
-                  <ul className="px-3 pb-3 space-y-1.5">
-                    {d.items.map(it => (
-                      <li key={it.id} className={`rounded-lg border px-3 py-2 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 ${typeCard[it.type]}`}>
-                        <span className="text-sm font-bold tabular-nums">{it.start}–{it.end}</span>
-                        <span className="text-sm font-semibold">{fmtH(it.hours)} {tr.hours_unit[lang]} · {tr[it.type][lang]}</span>
-                        <span className="text-sm w-full sm:w-auto sm:ml-auto sm:text-right">
-                          {it.names.length > 0 ? it.names.join(', ') : '—'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

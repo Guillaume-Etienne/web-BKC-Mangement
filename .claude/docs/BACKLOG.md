@@ -4,6 +4,16 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🏄 2026-12-03 — Page moniteur (lien `instructor`) : lisibilité, puis point par élève avant départ
+**Chantier 1 — lisibilité : ✅ codé** (**gui doit pousser**, aucune migration ; build ✅, 1062 tests ✅, **jamais vu à l'écran**).
+Onglet Heures : semaine par semaine, la plus récente en haut ; la semaine en cours est ouverte, les autres repliées (P/G/S + heures + nombre de cours), avec « Tout ouvrir / fermer ». Une ligne par cours (horaire, lettre P/G/S, durée, badge Wing, élèves). Recherche d'élève : elle filtre la liste ET les totaux (« point par élève » sur sa part). Totaux : « dont X h à venir ». `discipline` lue avec les cours (GRANT anon vérifié en PROD) ; la 2e lecture d'Outlook est supprimée. Logique dans `pages/instructorShareWeeks.ts` (+ tests).
+**Chantier 2 — onglet « Mes élèves » : ⏸️ ATTENDRE le feu vert de gui** (décisions 2026-12-03) :
+- Élèves triés par date de départ, détail daté, référence = prépayé (Outlook) ou forfait agence si connue.
+- **Interrupteur** « mes heures seulement » (a) ↔ « + heures des autres moniteurs, sans nom » (b) → RPC SECURITY DEFINER (le token ne voit que ses cours). Le même biais fausse aujourd'hui le « Reste » d'Outlook.
+- Date de départ de ses élèves : RPC à écrire (`instructor_outlook_bookings()` ne couvre que les élèves avec une intention).
+- **Bouton « ✅ C'est bon / ⚠ souci »** : pas tout de suite (le moniteur le dira de vive voix), mais l'idée est retenue → table de validations + RPC d'écriture (modèle `manager_assign_driver`), bandeau « pas encore confirmé » ; une modif après validation → « à revérifier ».
+- Walk-ins : pas traités pour l'instant (aucun souci rencontré).
+
 ## ✅ Livré 2026-12-03 — Location « Wing » (aile + planche) (**gui doit pousser** ; migrations `2026-12-03_rental_wing_enum.sql` + `2026-12-03b_rental_wing.sql` TEST+PROD ✅, vérifiées en base)
 - Bouton **Wing** (🌬️, « Wing + Board ») dans les 3 formulaires de location (Daily, walk-in, modifier) : aile = matériel `wing` dans `equipment_id`, planche = `foilboard` ou `wing` dans `board_equipment_id` (comme un Full). Changer de type vide l'aile/kite choisi si la catégorie change.
 - Tarifs « comme le kite » (gui 03/12) : `rental_wing` **45 €/½ j**, `rental_wing_day` **60 €/j** — Options → Pricing. Page client : « Wing + board » ; grille Day by day : `Wing` ; compte comme « remplace le matériel perso » (alerte 2× avec center access).
