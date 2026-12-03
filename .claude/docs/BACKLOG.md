@@ -18,7 +18,7 @@ Onglet Heures : semaine par semaine, la plus récente en haut ; la semaine en co
 - Bouton **Wing** (🌬️, « Wing + Board ») dans les 3 formulaires de location (Daily, walk-in, modifier) : aile = matériel `wing` dans `equipment_id`, planche = `foilboard` ou `wing` dans `board_equipment_id` (comme un Full). Changer de type vide l'aile/kite choisi si la catégorie change.
 - Tarifs « comme le kite » (gui 03/12) : `rental_wing` **45 €/½ j**, `rental_wing_day` **60 €/j** — Options → Pricing. Page client : « Wing + board » ; grille Day by day : `Wing` ; compte comme « remplace le matériel perso » (alerte 2× avec center access).
 - #053 Anne : sa location du 02/12 passée en `wing`, **40 €** gardés (promis 08/10), grille 45 figée → barrée sur sa page. ⚠️ Tant que le code n'est pas poussé, l'ancien bundle n'a pas la clé `rent_wing` (libellé cassé sur sa page) → **pousser vite**.
-- Tests : 1062 ✅ (5 nouveaux, `rentalTypes.test.ts`), build ✅. Jamais vu à l'écran.
+- Tests : 1062 ✅ (5 nouveaux, `rentalTypes.test.ts`), build ✅. **Vu à l'écran 03/12** (Chrome, localhost) : TEST = Pricing 45/60, Daily (bouton, aile reset au changement de type, listes, journée 60, carte 45 barré → 40, ligne en base, modale relue) ; PROD lecture seule = compta #053 « Wing ½ », remise −5 €. Page client non vue (clé `rent_wing` testée en unitaire seulement). Listes : l'inventaire `wing` mélange ailes, paddles et la planche chinoise → à reclasser (planche en `foilboard`) pour des listes propres.
 
 ## ✅ Livré 2026-11-27 — Dîners : ouverture à 0 €, bouton « + Braai » (**gui doit pousser**, donnée PROD changée)
 - Cause #085 : un dîner neuf s'ouvrait à 15 € (tarif `meal`) → 2×15 = 30 € facturés sans que personne le veuille.
