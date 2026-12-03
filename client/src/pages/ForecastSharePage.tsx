@@ -42,6 +42,7 @@ const RENTAL_TYPE_LABELS: Record<string, { icon: string; label: string }> = {
   full:      { icon: '🪂🏄', label: 'Full set' },
   surfboard: { icon: '🌊', label: 'Surfboard' },
   foilboard: { icon: '⬆️', label: 'Foilboard' },
+  wing:      { icon: '🌬️', label: 'Wing + board' },
   free:      { icon: '📦', label: 'Other' },
 }
 

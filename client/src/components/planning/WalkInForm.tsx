@@ -7,7 +7,10 @@ import { currentInstructorRate, resolveLessonRate } from '../accounting/utils'
 import { searchClients, suggestedLessonRate, visitsOf, findVisitOn } from '../../utils/dayVisitor'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
-import { RENTAL_TYPES, boardPickerCategory, rentalGear, rentalLabel, showsKitePicker, type RentalKind } from './rentalTypes'
+import {
+  RENTAL_TYPES, boardOptions, boardPickerCategory, boardPlaceholder, rentalGear,
+  sailOptions, sailPickerCategory, sailPlaceholder, showsKitePicker, type RentalKind,
+} from './rentalTypes'
 import type { WalkInRequest } from './walkInSave'
 import Modal from '../common/Modal'
 
@@ -307,6 +310,7 @@ export default function WalkInForm(props: WalkInFormProps) {
                       key={rt.key} type="button"
                       onClick={() => {
                         if (boardPickerCategory(rt.key) !== boardPickerCategory(rentalType)) setRentalBoardId(null)
+                        if (sailPickerCategory(rt.key) !== sailPickerCategory(rentalType)) setRentalKiteId(null)
                         setRentalType(rt.key); setRentalPriceTyped(null)
                       }}
                       className={`text-xs py-2 px-1 rounded border text-center leading-tight ${rentalType === rt.key
@@ -319,14 +323,14 @@ export default function WalkInForm(props: WalkInFormProps) {
                 </div>
                 {showsKitePicker(rentalType) && (
                   <select className={inputCls} value={rentalKiteId ?? ''} onChange={e => setRentalKiteId(e.target.value || null)}>
-                    <option value="">🪂 Kite — not specified</option>
-                    {sortKitesBySize(equipment.filter(e => e.category === 'kite' && e.is_active)).map(e => <option key={e.id} value={e.id}>🪂 {e.name}</option>)}
+                    <option value="">{sailPlaceholder(rentalType)}</option>
+                    {sortKitesBySize(sailOptions(rentalType, equipment)).map(e => <option key={e.id} value={e.id}>{e.category === 'wing' ? '🌬️' : '🪂'} {e.name}</option>)}
                   </select>
                 )}
                 {boardPickerCategory(rentalType) && (
                   <select className={inputCls} value={rentalBoardId ?? ''} onChange={e => setRentalBoardId(e.target.value || null)}>
-                    <option value="">🏄 {rentalLabel(rentalType === 'full' ? 'board' : rentalType, 'staff')} — not specified</option>
-                    {equipment.filter(e => e.category === boardPickerCategory(rentalType) && e.is_active).map(e => <option key={e.id} value={e.id}>🏄 {e.name}</option>)}
+                    <option value="">{boardPlaceholder(rentalType)}</option>
+                    {boardOptions(rentalType, equipment).map(e => <option key={e.id} value={e.id}>🏄 {e.name}</option>)}
                   </select>
                 )}
                 <div className="grid grid-cols-2 gap-2">

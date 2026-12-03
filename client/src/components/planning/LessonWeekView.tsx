@@ -8,7 +8,10 @@ import { currentInstructorRate, resolveLessonRate, agencyMarker, getLessonClient
 import { toISODate as dateToISO, localeTag, fmtDateShort } from '../../utils/dates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
-import { RENTAL_TYPES, boardPickerCategory, rentalGear, rentalKind, rentalLabel, showsKitePicker, type RentalKind } from './rentalTypes'
+import {
+  RENTAL_TYPES, boardOptions, boardPickerCategory, boardPlaceholder, rentalGear, rentalKind, rentalLabel,
+  sailOptions, sailPickerCategory, sailPlaceholder, showsKitePicker, type RentalKind,
+} from './rentalTypes'
 import EditRentalModal from './EditRentalModal'
 import EditLessonModal from './EditLessonModal'
 import EditActivityModal from './EditActivityModal'
@@ -782,6 +785,7 @@ export default function LessonWeekView({
                                       rental_price: rentalPrice(rt.key, f.rental_slot) ?? 0,
                                       // A board picked for one category is wrong for another.
                                       rental_board_id: boardPickerCategory(rt.key) === boardPickerCategory(f.rental_type) ? f.rental_board_id : null,
+                                      rental_kite_id: sailPickerCategory(rt.key) === sailPickerCategory(f.rental_type) ? f.rental_kite_id : null,
                                     })}
                                     className={`text-sm md:text-xs py-2 px-1 md:py-1 rounded border transition-colors text-center leading-tight ${
                                       addForm?.rental_type === rt.key
@@ -802,9 +806,9 @@ export default function LessonWeekView({
                                   onChange={e => setAddForm(f => f && { ...f, rental_kite_id: e.target.value || null })}
                                   className="w-full text-sm md:text-xs border rounded px-2 py-2 md:px-1 md:py-1"
                                 >
-                                  <option value="">🪂 Kite — not specified</option>
-                                  {sortKitesBySize(equipment.filter(e => e.category === 'kite' && e.is_active)).map(e => (
-                                    <option key={e.id} value={e.id}>🪂 {e.name}</option>
+                                  <option value="">{sailPlaceholder(addForm.rental_type)}</option>
+                                  {sortKitesBySize(sailOptions(addForm.rental_type, equipment)).map(e => (
+                                    <option key={e.id} value={e.id}>{e.category === 'wing' ? '🌬️' : '🪂'} {e.name}</option>
                                   ))}
                                 </select>
                               )}
@@ -814,8 +818,8 @@ export default function LessonWeekView({
                                   onChange={e => setAddForm(f => f && { ...f, rental_board_id: e.target.value || null })}
                                   className="w-full text-sm md:text-xs border rounded px-2 py-2 md:px-1 md:py-1"
                                 >
-                                  <option value="">🏄 {rentalLabel(addForm.rental_type === 'full' ? 'board' : addForm.rental_type, 'staff')} — not specified</option>
-                                  {equipment.filter(e => e.category === boardPickerCategory(addForm.rental_type) && e.is_active).map(e => (
+                                  <option value="">{boardPlaceholder(addForm.rental_type)}</option>
+                                  {boardOptions(addForm.rental_type, equipment).map(e => (
                                     <option key={e.id} value={e.id}>🏄 {e.name}</option>
                                   ))}
                                 </select>

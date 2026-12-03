@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { rentalBillable } from '../../types/database'
-import { boardPickerCategory, rentalGear, rentalKind, rentalLabel, showsKitePicker } from './rentalTypes'
+import { boardOptions, boardPickerCategory, rentalGear, rentalKind, rentalLabel, sailOptions, sailPickerCategory, showsKitePicker } from './rentalTypes'
 
 const gear = [
   { id: 'k1', category: 'kite' as const },
@@ -64,5 +64,39 @@ describe('rentalLabel', () => {
     expect(rentalLabel('full', 'client')).toBe('Kite + bar + board')
     expect(rentalLabel('kite', 'client')).toBe('Kite + bar')
     expect(rentalLabel('board', 'client')).toBe('Board')
+  })
+})
+
+describe('wing rental (2026-12-03)', () => {
+  const inventory = [
+    { id: 'k1', category: 'kite' as const, is_active: true },
+    { id: 'w5', category: 'wing' as const, is_active: true },
+    { id: 'wb', category: 'wing' as const, is_active: true },
+    { id: 'f1', category: 'foilboard' as const, is_active: true },
+    { id: 'f2', category: 'foilboard' as const, is_active: false },
+    { id: 'b1', category: 'board' as const, is_active: true },
+  ]
+  it('bills its own half-day and day rates', () => {
+    expect(rentalBillable('wing', 'afternoon')).toBe('rental_wing')
+    expect(rentalBillable('wing', 'full_day')).toBe('rental_wing_day')
+  })
+  it('stores the wing like the kite of a Full, the board apart', () => {
+    expect(rentalGear('wing', 'w5', 'f1')).toEqual({ equipment_id: 'w5', board_equipment_id: 'f1' })
+  })
+  it('offers wings in the sail picker, active foil and wing boards in the board picker', () => {
+    expect(sailOptions('wing', inventory).map(e => e.id)).toEqual(['w5', 'wb'])
+    expect(boardOptions('wing', inventory).map(e => e.id)).toEqual(['w5', 'wb', 'f1'])
+    expect(sailOptions('full', inventory).map(e => e.id)).toEqual(['k1'])
+    expect(boardOptions('full', inventory).map(e => e.id)).toEqual(['b1'])
+    expect(sailOptions('board', inventory)).toEqual([])
+  })
+  it('switching kite to wing changes the sail category, so the picked kite is dropped', () => {
+    expect(sailPickerCategory('full')).not.toBe(sailPickerCategory('wing'))
+    expect(sailPickerCategory('kite')).toBe(sailPickerCategory('full'))
+  })
+  it('deduces wing from the gear of an untyped row, and reads "Wing + board" for the guest', () => {
+    expect(rentalKind({ rental_type: null, equipment_id: 'w5' }, inventory)).toBe('wing')
+    expect(rentalLabel('wing', 'client')).toBe('Wing + board')
+    expect(rentalLabel('wing', 'staff')).toBe('Wing')
   })
 })

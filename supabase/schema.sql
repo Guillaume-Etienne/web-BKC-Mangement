@@ -25,6 +25,7 @@ CREATE TYPE billable_type                   AS ENUM (
   'lesson_wing_private', 'lesson_wing_group', 'lesson_wing_discovery_private', 'lesson_wing_discovery_group',  -- 2026-10-14
   'rental_kite', 'rental_board', 'rental_full', 'rental_surfboard', 'rental_foilboard',
   'rental_kite_day', 'rental_board_day', 'rental_full_day', 'rental_surfboard_day', 'rental_foilboard_day',  -- 2026-10-18 (slot full_day)
+  'rental_wing', 'rental_wing_day',  -- 2026-12-03
   'center_access', 'meal'
 );
 CREATE TYPE equipment_condition             AS ENUM ('new', 'good', 'fair', 'damaged', 'retired');
@@ -387,9 +388,9 @@ CREATE TABLE price_items (
                              'lesson_wing_private', 'lesson_wing_group',
                              'lesson_wing_discovery_private', 'lesson_wing_discovery_group') THEN 'lesson'
       WHEN billable_type IN ('rental_kite', 'rental_board', 'rental_full',
-                             'rental_surfboard', 'rental_foilboard',
+                             'rental_surfboard', 'rental_foilboard', 'rental_wing',
                              'rental_kite_day', 'rental_board_day', 'rental_full_day',
-                             'rental_surfboard_day', 'rental_foilboard_day')         THEN 'rental'
+                             'rental_surfboard_day', 'rental_foilboard_day', 'rental_wing_day') THEN 'rental'
       WHEN billable_type = 'center_access'                                           THEN 'center_access'
       WHEN billable_type = 'meal'                                                    THEN 'meal'
     END)::price_category
@@ -442,7 +443,7 @@ CREATE TABLE equipment_rentals (
   price           NUMERIC(8,2) NOT NULL DEFAULT 0,
   notes           TEXT,                                       -- interne (jamais lisible par anon)
   -- 2026-10-18 : une location sait ce qu'elle est. NULL = ligne d'avant (le front retombe sur la catégorie du matériel).
-  rental_type        TEXT CHECK (rental_type IS NULL OR rental_type IN ('kite', 'board', 'full', 'surfboard', 'foilboard', 'free')),
+  rental_type        TEXT CHECK (rental_type IS NULL OR rental_type IN ('kite', 'board', 'full', 'surfboard', 'foilboard', 'wing', 'free')),  -- wing 2026-12-03
   board_equipment_id UUID REFERENCES equipment(id),           -- la planche d'un Full (le kite = equipment_id)
   list_price         NUMERIC(8,2),                            -- prix de grille figé à la saisie ; price < list_price = remise
   client_note        TEXT,                                    -- seule note lisible par le client
@@ -480,7 +481,7 @@ CREATE TABLE planned_rentals (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   date            DATE NOT NULL,
   slot            rental_slot NOT NULL,
-  rental_type     TEXT NOT NULL,            -- kite | board | full | surfboard | foilboard | free
+  rental_type     TEXT NOT NULL,            -- kite | board | full | surfboard | foilboard | wing | free
   equipment_id    UUID REFERENCES equipment(id) ON DELETE SET NULL,
   participant_id  UUID REFERENCES booking_participants(id) ON DELETE SET NULL,
   booking_id      UUID REFERENCES bookings(id) ON DELETE SET NULL,

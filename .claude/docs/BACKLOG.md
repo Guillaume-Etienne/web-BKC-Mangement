@@ -4,6 +4,12 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✅ Livré 2026-12-03 — Location « Wing » (aile + planche) (**gui doit pousser** ; migrations `2026-12-03_rental_wing_enum.sql` + `2026-12-03b_rental_wing.sql` TEST+PROD ✅, vérifiées en base)
+- Bouton **Wing** (🌬️, « Wing + Board ») dans les 3 formulaires de location (Daily, walk-in, modifier) : aile = matériel `wing` dans `equipment_id`, planche = `foilboard` ou `wing` dans `board_equipment_id` (comme un Full). Changer de type vide l'aile/kite choisi si la catégorie change.
+- Tarifs « comme le kite » (gui 03/12) : `rental_wing` **45 €/½ j**, `rental_wing_day` **60 €/j** — Options → Pricing. Page client : « Wing + board » ; grille Day by day : `Wing` ; compte comme « remplace le matériel perso » (alerte 2× avec center access).
+- #053 Anne : sa location du 02/12 passée en `wing`, **40 €** gardés (promis 08/10), grille 45 figée → barrée sur sa page. ⚠️ Tant que le code n'est pas poussé, l'ancien bundle n'a pas la clé `rent_wing` (libellé cassé sur sa page) → **pousser vite**.
+- Tests : 1062 ✅ (5 nouveaux, `rentalTypes.test.ts`), build ✅. Jamais vu à l'écran.
+
 ## ✅ Livré 2026-11-27 — Dîners : ouverture à 0 €, bouton « + Braai » (**gui doit pousser**, donnée PROD changée)
 - Cause #085 : un dîner neuf s'ouvrait à 15 € (tarif `meal`) → 2×15 = 30 € facturés sans que personne le veuille.
 - Désormais : **« + Nouvel événement » = 0 €** ; **« + Braai » = nom « Braai », tarif `meal` (12 €), moniteurs (gui, Teresa, Rémi) à `price_override` 0** (rien sur leur paie). Build ✅, jamais vu à l'écran.
@@ -54,7 +60,7 @@
 - ✅ **#053 Anne → H3/F** (24/11). **#078 Brachya** : chambre H3/F retirée (note « SANS logement ») → ligne « No room ». 🔔 **Lui demander bientôt où il loge** (Own accommodation ?).
 - ⬜ **#053 départ à trancher** : F&F (dossier **143600**, mail 15/10 + avis de réservation) = 27/11 → **11/12**, 14 nuits, AF 7126 15:45 ; son formulaire (15/11) = sortie **12/12**, vol 4Z0273 15:45, taxi 13:15 (trop tard). Aucun mail d'Anne avec un nouveau billet → **lui demander** (WhatsApp ou à l'arrivée). Taxi retour en base : 12/12 13:15. En suspens aussi : elle proposait (16/10) de nous **acheter une aile** et de la ramener — gui « j'en parle à ma partenaire », pas de suite trouvée.
 - ⬜ **#053** : ligne logement F&F à créer (14 × 85 = 1 190 €) **et y relier la chambre** — sinon H3/F est facturée à Anne (~70 €/n, comme #070 le 14/11). Gui : « on verra ».
-- ⬜ **#053 cours wing (03/12)** : stage F&F 4×2h confirmé le 15/10, mais les 2 cours saisis (30/11 + 01/12, 2h à 55 €/h = 220 €) sont **sur le compte d'Anne**, sans ligne agence → les relier à une ligne F&F. 28-29/11 non saisis : faits ou pas ? Location wing à **40 €/½ j** (promis 08/10), en « Other » — voir § Location plus bas. Tout est aussi dans les notes de la résa.
+- ⬜ **#053 cours wing (03/12)** : stage F&F 4×2h confirmé le 15/10, mais les 2 cours saisis (30/11 + 01/12, 2h à 55 €/h = 220 €) sont **sur le compte d'Anne**, sans ligne agence → les relier à une ligne F&F. 28-29/11 non saisis : faits ou pas ? Location wing à **40 €/½ j** (promis 08/10), type Wing depuis le 03/12. **Rien dans l'app pour le 28-29/11** (vérifié 03/12 : seuls 30/11 + 01/12 avec Rémi). Tout est aussi dans les notes de la résa.
 - 🔔 Questions rentabilité (24/11) : **loyer H3 de novembre** absent de `house_rentals` (seul 23/09→23/10, 500 €) → coût invisible en compta ? **North Wind 20/11 de #070** à 0 € client, 18,18 € payés au prestataire (#040 l'a payé 35 €) → offert ou oublié ? Transfert via F&F : 160 − 20 % = 128 € pour 107 € de coût → +21 €/trajet seulement.
 - Libellés logement #040/#070 nettoyés (imprimés sur la facture : plus de « H3/F » ni « grille »). Les transferts s'impriment depuis le taxi (« Transferts aller Maputo - Bilene le … »), pas depuis la note. Réf. F&F : #040 = **143255**, #070 = **144092** (en tête des notes de résa) → à taper dans « agency ref » à la création de la facture. **Règle (gui, 24/11) : toute résa F&F porte sa réf. de dossier dans ses notes dès qu'elle est connue.**
 - 💭 **Envoyer la facture agence par l'app** (demande gui 24/11) : proposé, pas commencé — voir réponse du 24/11.
@@ -801,12 +807,12 @@ grille. Le slot `full_day` existe pourtant en base depuis toujours (`rental_slot
 (0 ligne). Mais la saison démarre, et c'est exactement le genre d'écriture qui ment à l'écran sans
 erreur. Deux trous du même tonneau, à traiter ensemble :
 
-- ⬜ **Aucun `billable_type` wing** — l'enum a `rental_kite/board/full/surfboard/foilboard` et
+- ✅ **03/12 : `rental_wing[_day]` livrés** (voir « Livré 2026-12-03 »). ~~**Aucun `billable_type` wing**~~ — l'enum a `rental_kite/board/full/surfboard/foilboard` et
   s'arrête là, alors que la fiche vend du WingFoil 60 €/jour.
   **03/12 : 1er cas réel** — #053 Anne loue la wing complète (02/12 apm), saisie en « Other » faute de
   type. Promis à Anne : **40 €/½ j** (mail gui du 08/10) → ligne corrigée 55 → 40 en PROD, notes résa +
   ligne. Proposé : bouton « Wing » (aile + planche) + `rental_wing` / `rental_wing_day` dans Pricing
-  (2 migrations, enum en 2 fichiers). **Attend gui** : tarif public ½ j (40 ou 55 ?) et journée (80 ? 60 ?).
+  (2 migrations, enum en 2 fichiers). Tranché : comme le kite, 45 / 60.
 - ❓ **Choix de modèle à trancher avec gui** : un tarif jour par type d'équipement dans
   `price_items`, ou une grille dégressive au nombre de jours sur le modèle de `price_tiers` (la
   fiche vend aussi des forfaits 6-7 jours). Le second colle à la fiche, le premier est plus simple.

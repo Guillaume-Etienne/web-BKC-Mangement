@@ -433,12 +433,12 @@ export type BillableType =
   | 'lesson_private' | 'lesson_group' | 'lesson_supervision'
   | 'lesson_wing_private' | 'lesson_wing_group'
   | 'lesson_wing_discovery_private' | 'lesson_wing_discovery_group'
-  | 'rental_kite' | 'rental_board' | 'rental_full' | 'rental_surfboard' | 'rental_foilboard'
-  | 'rental_kite_day' | 'rental_board_day' | 'rental_full_day' | 'rental_surfboard_day' | 'rental_foilboard_day'
+  | 'rental_kite' | 'rental_board' | 'rental_full' | 'rental_surfboard' | 'rental_foilboard' | 'rental_wing'
+  | 'rental_kite_day' | 'rental_board_day' | 'rental_full_day' | 'rental_surfboard_day' | 'rental_foilboard_day' | 'rental_wing_day'
   | 'center_access' | 'meal'
 
 /** Rental kinds that carry a rate. 'free' is not one: it is 0 by definition. */
-export type RentalType = 'kite' | 'board' | 'full' | 'surfboard' | 'foilboard'
+export type RentalType = 'kite' | 'board' | 'full' | 'surfboard' | 'foilboard' | 'wing'  // wing = wing + board (2026-12-03)
 
 /** The rate row a lesson / a rental is billed with. Keeps the enum values in one
  *  place so no screen has to build the string itself. */
@@ -798,7 +798,7 @@ export interface EquipmentRental {
   // 2026-10-18: a rental knows what it is. All optional — rows from before the
   // migration have none, and the screens fall back to the equipment category.
   rental_type?: RentalType | 'free' | null
-  board_equipment_id?: string | null      // the board of a 'full' (the kite is equipment_id)
+  board_equipment_id?: string | null      // the board of a 'full' / 'wing' (the kite / wing is equipment_id)
   list_price?: number | null              // grid price frozen at entry; price < list_price = discount
   client_note?: string | null             // the only note a client can read
 }

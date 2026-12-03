@@ -5,7 +5,10 @@ import type { Booking, BookingParticipant, Client, Equipment, EquipmentRental, P
 import { rentalBillable } from '../../types/database'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
-import { RENTAL_TYPES, boardPickerCategory, rentalGear, rentalKind, rentalLabel, showsKitePicker, type RentalKind } from './rentalTypes'
+import {
+  RENTAL_TYPES, boardOptions, boardPickerCategory, boardPlaceholder, isTwoPieceRental, rentalGear, rentalKind,
+  sailOptions, sailPickerCategory, sailPlaceholder, showsKitePicker, type RentalKind,
+} from './rentalTypes'
 import GuestPicker from './GuestPicker'
 import { askConfirm } from '../../lib/confirm'
 
@@ -47,7 +50,7 @@ export default function EditRentalModal({
   // was deduced from its category, so the same rule sorts it into the right slot.
   const [kiteId, setKiteId] = useState<string | null>(showsKitePicker(initialType) ? rental.equipment_id : null)
   const [boardId, setBoardId] = useState<string | null>(
-    initialType === 'full' ? rental.board_equipment_id ?? null : boardPickerCategory(initialType) ? rental.equipment_id : null,
+    isTwoPieceRental(initialType) ? rental.board_equipment_id ?? null : boardPickerCategory(initialType) ? rental.equipment_id : null,
   )
   const [notes, setNotes] = useState(rental.notes ?? '')
   const [clientNote, setClientNote] = useState(rental.client_note ?? '')
@@ -109,6 +112,7 @@ export default function EditRentalModal({
                       setPrice(String(rentalPrice(rt.key, slot) ?? 0))
                     }
                     if (boardPickerCategory(rt.key) !== boardPickerCategory(type)) setBoardId(null)
+                    if (sailPickerCategory(rt.key) !== sailPickerCategory(type)) setKiteId(null)
                     setType(rt.key)
                   }}
                   className={`text-xs py-1.5 px-1 rounded border text-center leading-tight transition-colors ${type === rt.key ? 'bg-amber-500 border-amber-600 dark:border-amber-500 text-white font-semibold' : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400 hover:border-amber-300 dark:hover:border-amber-800'}`}>
@@ -122,17 +126,17 @@ export default function EditRentalModal({
           {showsKitePicker(type) && (
             <select value={kiteId ?? ''} onChange={e => setKiteId(e.target.value || null)}
               className="w-full text-sm border rounded px-2 py-1.5">
-              <option value="">🪂 Kite — not specified</option>
-              {sortKitesBySize(equipment.filter(e => e.category === 'kite' && e.is_active)).map(e => (
-                <option key={e.id} value={e.id}>🪂 {e.name}</option>
+              <option value="">{sailPlaceholder(type)}</option>
+              {sortKitesBySize(sailOptions(type, equipment)).map(e => (
+                <option key={e.id} value={e.id}>{e.category === 'wing' ? '🌬️' : '🪂'} {e.name}</option>
               ))}
             </select>
           )}
           {boardPickerCategory(type) && (
             <select value={boardId ?? ''} onChange={e => setBoardId(e.target.value || null)}
               className="w-full text-sm border rounded px-2 py-1.5">
-              <option value="">🏄 {rentalLabel(type === 'full' ? 'board' : type, 'staff')} — not specified</option>
-              {equipment.filter(e => e.category === boardPickerCategory(type) && e.is_active).map(e => (
+              <option value="">{boardPlaceholder(type)}</option>
+              {boardOptions(type, equipment).map(e => (
                 <option key={e.id} value={e.id}>🏄 {e.name}</option>
               ))}
             </select>

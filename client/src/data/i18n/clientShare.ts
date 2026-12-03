@@ -109,6 +109,7 @@ const T = {
   rent_board:         { fr: 'Board', en: 'Board', es: 'Tabla' },
   rent_surfboard:     { fr: 'Planche de surf', en: 'Surfboard', es: 'Tabla de surf' },
   rent_foilboard:     { fr: 'Planche de foil', en: 'Foilboard', es: 'Tabla de foil' },
+  rent_wing:          { fr: 'Wing + planche', en: 'Wing + board', es: 'Wing + tabla' },
   rent_free:          { fr: 'Autre', en: 'Other', es: 'Otro' },
   rent_generic:       { fr: 'Location', en: 'Rental', es: 'Alquiler' },
   slot_morning:       { fr: 'Matin', en: 'Morning', es: 'Mañana' },

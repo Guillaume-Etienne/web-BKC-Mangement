@@ -89,11 +89,11 @@ export interface DayGridOptions {
 }
 
 const RENTAL_SHORT: Record<RentalKind, string> = {
-  kite: 'K', board: 'B', full: 'F', surfboard: 'Surf', foilboard: 'Foil', free: 'Other',
+  kite: 'K', board: 'B', full: 'F', surfboard: 'Surf', foilboard: 'Foil', wing: 'Wing', free: 'Other',
 }
 /** Rentals that replace the rider's own gear: with center access the same day,
  *  the day is billed twice. A board alone next to one's own kite is plausible. */
-const REPLACES_OWN_GEAR: ReadonlySet<RentalKind> = new Set(['kite', 'full'])
+const REPLACES_OWN_GEAR: ReadonlySet<RentalKind> = new Set(['kite', 'full', 'wing'])
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
