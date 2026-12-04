@@ -110,7 +110,7 @@ describe('computePalmeirasTotals', () => {
   ]
   const bungalows: BungalowRow[] = [
     { bungalow: 'B-1', bookingRef: 'Alice', checkIn: '2026-11-01', checkOut: '2026-11-08',
-      nights: 7, costRate: 25, sellRate: 50, margin: 175, paidToOwner: false, month: '2026-11' },
+      nights: 7, costRate: 25, sellRate: 50, margin: 175, paidToOwner: false, month: '2026-11', bookingNumber: 1, status: 'ours_open' },
   ]
 
   it('sums each line of the partnership', () => {

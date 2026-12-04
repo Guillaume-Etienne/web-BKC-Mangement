@@ -25,6 +25,8 @@ import { bookingSplitItems } from './bookingSplit'
 import EditRentalModal from '../planning/EditRentalModal'
 import EditLessonModal from '../planning/EditLessonModal'
 import { askConfirm } from '../../lib/confirm'
+import { bungalowStayStatus } from './palmeirasUtils'
+import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 
 interface Props {
   data: SharedAccountingData
@@ -623,14 +625,24 @@ function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
                             className={`p-1 -m-1 transition-colors ${hasNoPrice ? 'text-red-400 dark:text-red-300 hover:text-red-600 dark:hover:text-red-400' : 'text-gray-300 dark:text-gray-500 hover:text-blue-500 dark:hover:text-blue-400'}`}>✏️</button>
                         </div>
                       </div>
-                      {isBungalow && (
-                        <label className="flex items-center gap-1.5 mt-0.5 cursor-pointer w-fit" title={i18n.accounting.bf_paid_to_owner_hint[lang]}>
-                          <input type="checkbox" checked={paidToOwner} onChange={togglePaidToOwner} className="accent-purple-600" />
-                          <span className={paidToOwner ? 'text-purple-700 dark:text-purple-400 font-medium' : 'text-gray-400 dark:text-gray-500'}>
-                            {i18n.accounting.bf_paid_to_owner[lang]}
-                          </span>
-                        </label>
-                      )}
+                      {isBungalow && (() => {
+                        // Where this stay stands with the Palmeiras — the colour of every screen.
+                        const st = bungalowStayStatus(data, b, br.room_id)
+                        return (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
+                            <label className="flex items-center gap-1.5 cursor-pointer w-fit" title={i18n.accounting.bf_paid_to_owner_hint[lang]}>
+                              <input type="checkbox" checked={paidToOwner} onChange={togglePaidToOwner} className="accent-blue-600" />
+                              <span className={paidToOwner ? 'text-gray-700 dark:text-gray-300 font-medium' : 'text-gray-400 dark:text-gray-500'}>
+                                {i18n.accounting.bf_paid_to_owner[lang]}
+                              </span>
+                            </label>
+                            <span className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap ${STAY_STATUS_CLS[st].pill}`}
+                              title={STAY_STATUS_TEXT[lang].long[st]}>
+                              Palmeiras: {STAY_STATUS_TEXT[lang].short[st]}
+                            </span>
+                          </div>
+                        )
+                      })()}
                       {isEditing && (
                         <EditRoomPriceForm
                           bookingId={b.id}

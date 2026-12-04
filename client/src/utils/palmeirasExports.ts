@@ -14,7 +14,8 @@ import {
   fmtMzn, fmtMznExact, summarizeInternals, usableRate, stayLineKey, statementRateOn,
   PALMEIRAS_COMMISSION_PCT, type StatementInput, type StatementStay, type StayInternals,
 } from './palmeirasStatement'
-import { fmtDate, addDaysISO } from './dates'
+import { fmtDate, addDaysISO, todayISO } from './dates'
+import { stayStatus, STAY_STATUSES, STAY_STATUS_HEX, STAY_STATUS_TEXT } from './palmeirasStayStatus'
 
 export type ExportFormatId = 'grid' | 'sheets' | 'list' | 'internal'
 
@@ -33,10 +34,8 @@ interface Strings {
   gridTitle: string; gridSub: string
   sheetsTitle: string; sheetsSub: string
   listTitle: string; listSub: (stays: number, nights: number) => string
-  legendPalm: string; legendBkc: string; legendProv: string
   noStay: string; provisional: string
   guest: string; checkIn: string; checkOut: string; nights: string; bungalow: string; paidTo: string; betweenUs: string
-  paidPalm: string; paidBkc: string
   occupied: (n: number, days: number) => string
   arrived: (date: string) => string
   guestPaid: (gross: string, pct: number, share: string) => string
@@ -50,13 +49,11 @@ interface Strings {
 const STRINGS: Record<ExportLang, Strings> = {
   en: {
     locale: 'en-GB', dayLetters: 'SMTWTFS',
-    gridTitle: 'Bungalows', gridSub: 'Occupancy by night · the colour shows who is paid by the guest',
+    gridTitle: 'Bungalows', gridSub: 'Occupancy by night · the colour shows who the guest paid and whether it is settled',
     sheetsTitle: 'Bungalow sheets', sheetsSub: 'One block per bungalow',
     listTitle: 'Stays', listSub: (s, n) => `${s} stay${s === 1 ? '' : 's'} · ${n} night${n === 1 ? '' : 's'} in the month`,
-    legendPalm: 'guest pays the Palmeiras', legendBkc: 'guest pays BKC', legendProv: 'provisional',
     noStay: 'No stay this month.', provisional: 'provisional',
-    guest: 'Guest', checkIn: 'In', checkOut: 'Out', nights: 'Nights', bungalow: 'Bungalow', paidTo: 'Paid to', betweenUs: 'Between us',
-    paidPalm: 'Paid to Palmeiras', paidBkc: 'Paid to BKC',
+    guest: 'Guest', checkIn: 'In', checkOut: 'Out', nights: 'Nights', bungalow: 'Bungalow', paidTo: 'Status', betweenUs: 'Between us',
     occupied: (n, d) => `${n} / ${d} nights occupied`,
     arrived: d => `arrived ${d}`,
     guestPaid: (g, p, sh) => `guest paid you ${g} · BKC share ${p}% = ${sh}`,
@@ -69,13 +66,11 @@ const STRINGS: Record<ExportLang, Strings> = {
   },
   fr: {
     locale: 'fr-FR', dayLetters: 'DLMMJVS',
-    gridTitle: 'Bungalows', gridSub: 'Occupation par nuit · la couleur indique qui est payé par le client',
+    gridTitle: 'Bungalows', gridSub: "Occupation par nuit · la couleur indique qui le client a payé et si c'est réglé",
     sheetsTitle: 'Fiches par bungalow', sheetsSub: 'Un bloc par bungalow',
     listTitle: 'Séjours', listSub: (s, n) => `${s} séjour${s > 1 ? 's' : ''} · ${n} nuit${n > 1 ? 's' : ''} dans le mois`,
-    legendPalm: 'le client paie le Palmeiras', legendBkc: 'le client paie BKC', legendProv: 'provisoire',
     noStay: 'Aucun séjour ce mois-ci.', provisional: 'provisoire',
-    guest: 'Client', checkIn: 'Arrivée', checkOut: 'Départ', nights: 'Nuits', bungalow: 'Bungalow', paidTo: 'Payé à', betweenUs: 'Entre nous',
-    paidPalm: 'Payé au Palmeiras', paidBkc: 'Payé à BKC',
+    guest: 'Client', checkIn: 'Arrivée', checkOut: 'Départ', nights: 'Nuits', bungalow: 'Bungalow', paidTo: 'Statut', betweenUs: 'Entre nous',
     occupied: (n, d) => `${n} / ${d} nuits occupées`,
     arrived: d => `arrivé le ${d}`,
     guestPaid: (g, p, sh) => `le client vous a payé ${g} · part BKC ${p} % = ${sh}`,
@@ -88,13 +83,11 @@ const STRINGS: Record<ExportLang, Strings> = {
   },
   es: {
     locale: 'es-ES', dayLetters: 'DLMXJVS',
-    gridTitle: 'Bungalows', gridSub: 'Ocupación por noche · el color indica quién cobra al cliente',
+    gridTitle: 'Bungalows', gridSub: 'Ocupación por noche · el color indica a quién pagó el cliente y si está saldado',
     sheetsTitle: 'Fichas por bungalow', sheetsSub: 'Un bloque por bungalow',
     listTitle: 'Estancias', listSub: (s, n) => `${s} estancia${s > 1 ? 's' : ''} · ${n} noche${n > 1 ? 's' : ''} en el mes`,
-    legendPalm: 'el cliente paga al Palmeiras', legendBkc: 'el cliente paga a BKC', legendProv: 'provisional',
     noStay: 'Ninguna estancia este mes.', provisional: 'provisional',
-    guest: 'Cliente', checkIn: 'Entrada', checkOut: 'Salida', nights: 'Noches', bungalow: 'Bungalow', paidTo: 'Pagado a', betweenUs: 'Entre nosotros',
-    paidPalm: 'Pagado al Palmeiras', paidBkc: 'Pagado a BKC',
+    guest: 'Cliente', checkIn: 'Entrada', checkOut: 'Salida', nights: 'Noches', bungalow: 'Bungalow', paidTo: 'Estado', betweenUs: 'Entre nosotros',
     occupied: (n, d) => `${n} / ${d} noches ocupadas`,
     arrived: d => `llegó el ${d}`,
     guestPaid: (g, p, sh) => `el cliente le pagó ${g} · parte de BKC ${p} % = ${sh}`,
@@ -107,13 +100,11 @@ const STRINGS: Record<ExportLang, Strings> = {
   },
   pt: {
     locale: 'pt-PT', dayLetters: 'DSTQQSS',
-    gridTitle: 'Bungalows', gridSub: 'Ocupação por noite · a cor indica quem é pago pelo hóspede',
+    gridTitle: 'Bungalows', gridSub: 'Ocupação por noite · a cor indica a quem o hóspede pagou e se está acertado',
     sheetsTitle: 'Fichas por bungalow', sheetsSub: 'Um bloco por bungalow',
     listTitle: 'Estadias', listSub: (s, n) => `${s} estadia${s > 1 ? 's' : ''} · ${n} noite${n > 1 ? 's' : ''} no mês`,
-    legendPalm: 'o hóspede paga ao Palmeiras', legendBkc: 'o hóspede paga à BKC', legendProv: 'provisório',
     noStay: 'Nenhuma estadia este mês.', provisional: 'provisório',
-    guest: 'Hóspede', checkIn: 'Entrada', checkOut: 'Saída', nights: 'Noites', bungalow: 'Bungalow', paidTo: 'Pago a', betweenUs: 'Entre nós',
-    paidPalm: 'Pago ao Palmeiras', paidBkc: 'Pago à BKC',
+    guest: 'Hóspede', checkIn: 'Entrada', checkOut: 'Saída', nights: 'Noites', bungalow: 'Bungalow', paidTo: 'Estado', betweenUs: 'Entre nós',
     occupied: (n, d) => `${n} / ${d} noites ocupadas`,
     arrived: d => `chegou a ${d}`,
     guestPaid: (g, p, sh) => `o hóspede pagou-vos ${g} · parte da BKC ${p} % = ${sh}`,
@@ -151,8 +142,6 @@ export interface ExportFormat {
   render: (input: StatementInput, month: string, opts: ExportOptions) => string
 }
 
-const PURPLE = '#7c3aed'   // paid to the Palmeiras — same colours as the timeline
-const BLUE   = '#2563eb'   // paid to BKC
 
 export function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -203,16 +192,18 @@ export function stayFigure(
   return { text: t.bkcPays(money(a.mzn?.toPalmeiras, a.toPalmeiras)), side: 'bkc' }
 }
 
-const stayColour = (s: StatementStay) => (s.paid_direct ? PURPLE : BLUE)
+// One colour per stay: who the guest paid AND whether it is settled between us —
+// the very colours of the screens (palmeirasStayStatus, gui 2026-12-04).
+const stayColour = (s: StatementStay) => STAY_STATUS_HEX[stayStatus(s, todayISO())]
 
-const paidBadge = (s: StatementStay, t: Strings) =>
-  `<span class="badge" style="background:${stayColour(s)}">${s.paid_direct ? t.paidPalm : t.paidBkc}</span>`
+const paidBadge = (s: StatementStay, lang: ExportLang) =>
+  `<span class="badge" style="background:${stayColour(s)}">${escapeHtml(STAY_STATUS_TEXT[lang].short[stayStatus(s, todayISO())])}</span>${
+    s.settled_on ? ` <small>${fmtDate(s.settled_on)}</small>` : ''}`
 
-const legend = (t: Strings) => `
-  <p class="legend">
-    <span class="dot" style="background:${PURPLE}"></span> ${t.legendPalm}
-    &nbsp;&nbsp;<span class="dot" style="background:${BLUE}"></span> ${t.legendBkc}
-    &nbsp;&nbsp;<span class="dot hatch"></span> ${t.legendProv}
+const legend = (lang: ExportLang) => `
+  <p class="legend">${STAY_STATUSES.map(st =>
+    `<span class="li"><span class="dot" style="background:${STAY_STATUS_HEX[st]}"></span> ${escapeHtml(STAY_STATUS_TEXT[lang].long[st])}</span>`).join('')}
+    <span class="li"><span class="dot hatch"></span> ${escapeHtml(STAY_STATUS_TEXT[lang].provisional)}</span>
   </p>`
 
 // ── 1. Month grid — bungalows × days, like a reservations notebook ──────────
@@ -252,7 +243,7 @@ function renderGrid(input: StatementInput, month: string, { lang }: ExportOption
     <h1>${t.gridTitle} — ${fmtMonthLabel(month, lang)}</h1>
     <p class="sub">${t.gridSub}</p>
     <table class="grid"><thead><tr><th class="bung"></th>${head}</tr></thead><tbody>${rows}</tbody></table>
-    ${legend(t)}`
+    ${legend(lang)}`
 }
 
 // ── 2. One card per bungalow ────────────────────────────────────────────────
@@ -270,15 +261,15 @@ function renderSheets(input: StatementInput, month: string, { lang, showAmounts 
         mine.map(s => {
           const f = stayFigure(s, month, lang, input)
           return `<tr${s.provisional ? ' class="prov-row"' : ''}>
-            <td>${escapeHtml(s.guest || '—')}${s.provisional ? ` <small>(${t.provisional})</small>` : ''}</td>
+            <td>${s.booking_number ? `<small>#${s.booking_number}</small> ` : ''}${escapeHtml(s.guest || '—')}${s.provisional ? ` <small>(${t.provisional})</small>` : ''}</td>
             <td>${fmtDate(s.check_in)}</td><td>${fmtDate(s.check_out)}</td>
-            <td class="r">${stayNights(s)}</td><td>${paidBadge(s, t)}</td>
+            <td class="r">${stayNights(s)}</td><td>${paidBadge(s, lang)}</td>
             ${showAmounts ? `<td class="fig">${escapeHtml(f.text)}</td>` : ''}</tr>`
         }).join('')}</tbody></table>`
     return `<section class="card">
       <h2>${escapeHtml(b)} <small>${t.occupied(nights, days)}</small></h2>${body}</section>`
   }).join('')
-  return `<h1>${t.sheetsTitle} — ${fmtMonthLabel(month, lang)}</h1><p class="sub">${t.sheetsSub}</p>${cards}`
+  return `<h1>${t.sheetsTitle} — ${fmtMonthLabel(month, lang)}</h1><p class="sub">${t.sheetsSub}</p>${cards}${legend(lang)}`
 }
 
 // ── 3. Chronological list ───────────────────────────────────────────────────
@@ -292,8 +283,8 @@ function renderList(input: StatementInput, month: string, { lang, showAmounts }:
     return `<tr${s.provisional ? ' class="prov-row"' : ''}>
       <td>${fmtDate(s.check_in)}</td><td>${fmtDate(s.check_out)}</td>
       <td><b>${escapeHtml(s.bungalow)}</b></td>
-      <td>${escapeHtml(s.guest || '—')}${s.provisional ? ` <small>(${t.provisional})</small>` : ''}</td>
-      <td class="r">${stayNights(s)}</td><td>${paidBadge(s, t)}</td>
+      <td>${s.booking_number ? `<small>#${s.booking_number}</small> ` : ''}${escapeHtml(s.guest || '—')}${s.provisional ? ` <small>(${t.provisional})</small>` : ''}</td>
+      <td class="r">${stayNights(s)}</td><td>${paidBadge(s, lang)}</td>
       ${showAmounts ? `<td class="fig">${escapeHtml(f.text)}</td>` : ''}</tr>`
   }).join('')
   return `
@@ -301,7 +292,7 @@ function renderList(input: StatementInput, month: string, { lang, showAmounts }:
     <p class="sub">${t.listSub(stays.length, nights)}</p>
     ${stays.length === 0 ? `<p class="empty">${t.noStay}</p>` : `
     <table class="rows"><thead><tr><th>${t.checkIn}</th><th>${t.checkOut}</th><th>${t.bungalow}</th><th>${t.guest}</th><th class="r">${t.nights}</th><th>${t.paidTo}</th>${showAmounts ? `<th>${t.betweenUs}</th>` : ''}</tr></thead>
-    <tbody>${rows}</tbody></table>`}`
+    <tbody>${rows}</tbody></table>${legend(lang)}`}`
 }
 
 // ── 4. Internal: selling prices and margins, for gui alone ──────────────────
@@ -402,7 +393,7 @@ const CSS = `
   .grid .we { background: #f3f4f6; } .grid th.we { background: #e5e7eb; }
   .grid .stay { color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .prov, .hatch { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.55) 0 4px, transparent 4px 8px) !important; }
-  .legend { margin: 12px 0 0; font-size: 9pt; color: #4b5563; }
+  .legend { margin: 12px 0 0; font-size: 9pt; color: #4b5563; } .legend .li { display: inline-block; margin: 0 14px 3px 0; white-space: nowrap; }
   .dot { display: inline-block; width: 11px; height: 11px; border-radius: 2px; vertical-align: -1px; margin-right: 3px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hatch { background-color: #9ca3af; }
   .card { border: 0.5pt solid #d1d5db; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; break-inside: avoid; }

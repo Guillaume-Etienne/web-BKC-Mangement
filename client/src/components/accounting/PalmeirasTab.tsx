@@ -15,6 +15,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import { notifyError } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 
 interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
 
@@ -802,7 +803,7 @@ export default function PalmeirasTab({ data, handlers }: Props) {
               if (direct.length === 0) return null
               const total = direct.reduce((s, b) => s + b.sellRate * b.nights, 0)
               return (
-                <p className="text-xs text-purple-700 dark:text-purple-400 mt-2 font-medium">
+                <p className="text-xs text-gray-700 dark:text-gray-300 mt-2 font-medium">
                   {i18n.accounting.palm_paid_direct_summary[lang]
                     .replace('{total}', fmtEur(total))
                     .replace('{count}', String(direct.length))}
@@ -813,16 +814,16 @@ export default function PalmeirasTab({ data, handlers }: Props) {
           {/* Mobile: one card per stay */}
           <div className="md:hidden divide-y divide-gray-100 dark:divide-gray-800">
             {[...filteredBungalows].sort((a, b) => b.checkIn.localeCompare(a.checkIn)).map((b, i) => (
-              <div key={i} className="px-3 py-3 text-sm">
+              <div key={i} className={`px-3 py-3 text-sm ${STAY_STATUS_CLS[b.status].row}`}>
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0">
                     <div className="font-medium text-gray-800 dark:text-gray-200">{b.bungalow}</div>
                     <div className="text-xs text-gray-500 dark:text-gray-400">{b.checkIn} → {b.checkOut} · {b.nights} {i18n.accounting.palm_nights_col[lang]}</div>
-                    {b.bookingRef && <div className="text-xs text-gray-400 dark:text-gray-400">{b.bookingRef}</div>}
+                    {b.bookingRef && <div className="text-xs text-gray-400 dark:text-gray-400">#{b.bookingNumber} · {b.bookingRef}</div>}
                   </div>
                   {b.paidToOwner ? (
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 shrink-0">
-                      {i18n.accounting.palm_paid_direct_badge[lang]}
+                    <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${STAY_STATUS_CLS[b.status].pill}`}>
+                      {STAY_STATUS_TEXT[lang].short[b.status]}
                     </span>
                   ) : (
                     <span className={`font-semibold shrink-0 ${b.margin >= 0 ? 'text-blue-700 dark:text-blue-400' : 'text-red-700 dark:text-red-400'}`}>
@@ -852,7 +853,7 @@ export default function PalmeirasTab({ data, handlers }: Props) {
             </thead>
             <tbody>
               {[...filteredBungalows].sort((a, b) => b.checkIn.localeCompare(a.checkIn)).map((b, i) => (
-                <tr key={i} className="border-b hover:bg-gray-50 dark:hover:bg-gray-800">
+                <tr key={i} className={`border-b hover:bg-gray-50 dark:hover:bg-gray-800 ${STAY_STATUS_CLS[b.status].row}`}>
                   <td className="px-4 py-3 font-medium text-gray-800 dark:text-gray-200">{b.bungalow}</td>
                   <td className="px-4 py-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">{b.checkIn} → {b.checkOut}</td>
                   <td className="px-4 py-3 text-right text-gray-500 dark:text-gray-400">{b.nights}</td>
@@ -860,8 +861,8 @@ export default function PalmeirasTab({ data, handlers }: Props) {
                   <td className="px-4 py-3 text-right text-emerald-600 dark:text-emerald-400">{fmtEur(b.sellRate)}</td>
                   {b.paidToOwner ? (
                     <td className="px-4 py-3 text-right">
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-400 whitespace-nowrap">
-                        {i18n.accounting.palm_paid_direct_badge[lang]}
+                      <span className={`text-xs px-2 py-0.5 rounded-full whitespace-nowrap ${STAY_STATUS_CLS[b.status].pill}`}>
+                        {STAY_STATUS_TEXT[lang].short[b.status]}
                       </span>
                     </td>
                   ) : (
@@ -869,7 +870,7 @@ export default function PalmeirasTab({ data, handlers }: Props) {
                       {b.margin >= 0 ? '+' : ''}{fmtEur(b.margin)}
                     </td>
                   )}
-                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">{b.bookingRef}</td>
+                  <td className="px-4 py-3 text-gray-500 dark:text-gray-400 text-xs">#{b.bookingNumber} · {b.bookingRef}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { SharedAccountingData, AccountingHandlers } from './types'
 import HouseRentalForm from './HouseRentalForm'
+import { bungalowStayStatus, guestUnpaid } from './palmeirasUtils'
+import PalmeirasLegend from '../palmeiras/PalmeirasLegend'
+import {
+  STAY_STATUSES, STAY_STATUS_CLS, STAY_STATUS_EMOJI, STAY_STATUS_TEXT, countStatuses, type StayStatus,
+} from '../../utils/palmeirasStayStatus'
 import { countNights, getRoomNightlyRate, fmtEur, isRoomPaidToOwner } from './utils'
 import { fmtDate, todayISO } from '../../utils/dates'
 import { bungalowCostPerNight } from '../../utils/exchangeRates'
@@ -94,7 +99,7 @@ export default function HousesTab({ data, handlers }: Props) {
       const roomIds   = new Set(bungRooms.map(r => r.id))
       const costRate  = bungalowCostPerNight(bung, todayISO(), data.eurMznRates, data.eurMznRate)
 
-      const bookingLines: { bookingId: string; clientName: string; checkIn: string; checkOut: string; nights: number; costRate: number; sellRate: number; revenue: number; cost: number; margin: number }[] = []
+      const bookingLines: { bookingId: string; bookingNumber: number; clientName: string; checkIn: string; checkOut: string; nights: number; costRate: number; sellRate: number; revenue: number; cost: number; margin: number; status: StayStatus; unpaid: boolean; provisional: boolean }[] = []
 
       for (const br of bookingRooms) {
         if (!roomIds.has(br.room_id)) continue
@@ -113,6 +118,10 @@ export default function HousesTab({ data, handlers }: Props) {
         const client   = data.clients.find(c => c.id === booking.client_id)
         bookingLines.push({
           bookingId:  booking.id,
+          bookingNumber: booking.booking_number,
+          status:     bungalowStayStatus(data, booking, br.room_id),
+          unpaid:     guestUnpaid(booking, data),
+          provisional: booking.status === 'provisional',
           clientName: client ? `${client.first_name} ${client.last_name}` : `#${booking.booking_number}`,
           checkIn:    booking.check_in,
           checkOut:   booking.check_out,
@@ -126,9 +135,10 @@ export default function HousesTab({ data, handlers }: Props) {
       const totalCost    = bookingLines.reduce((s, l) => s + l.cost, 0)
       const totalMargin  = totalRevenue - totalCost
 
-      return { bung, costRate, bookingLines, totalRevenue, totalCost, totalMargin }
+      const counts = countStatuses(bookingLines.map(l => l.status))
+      return { bung, costRate, bookingLines, totalRevenue, totalCost, totalMargin, counts }
     })
-  }, [bungalows, rooms, bookingRooms, bookings, bookingRoomPrices, period, currentSeason, data.clients])
+  }, [bungalows, rooms, bookingRooms, bookings, bookingRoomPrices, period, currentSeason, data])
 
   const grandHouseRent    = houseStats.reduce((s, h) => s + h.totalRentalCost, 0)
   const grandHouseRevenue = houseStats.reduce((s, h) => s + h.totalRevenue, 0)
@@ -341,7 +351,7 @@ export default function HousesTab({ data, handlers }: Props) {
         <div>
           <h2 className="text-sm font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-3">{i18n.accounting.ht_bungalows_header[lang]}</h2>
           <div className="space-y-4">
-            {bungStats.map(({ bung, costRate, bookingLines, totalRevenue, totalCost, totalMargin }) => {
+            {bungStats.map(({ bung, costRate, bookingLines, totalRevenue, totalCost, totalMargin, counts }) => {
               const isOpen = open.has(bung.id)
               return (
               <div key={bung.id} className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
@@ -355,6 +365,13 @@ export default function HousesTab({ data, handlers }: Props) {
                     <span className="text-xs text-gray-400 dark:text-gray-400">
                       {i18n.accounting.ht_stays_count[lang].replace('{n}', String(bookingLines.length))}
                     </span>
+                    {/* « 🟠 2 · 🔴 1 »: what is still open with the Palmeiras, at a glance */}
+                    {bookingLines.length > 0 && (
+                      <span className="text-xs text-gray-600 dark:text-gray-300 whitespace-nowrap"
+                        title={STAY_STATUSES.filter(st => counts[st]).map(st => `${counts[st]} × ${STAY_STATUS_TEXT[lang].long[st]}`).join('\n')}>
+                        {STAY_STATUSES.filter(st => counts[st]).map(st => `${STAY_STATUS_EMOJI[st]} ${counts[st]}`).join(' · ')}
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-6 text-sm">
                     <span className="text-red-600 dark:text-red-400 font-medium">{i18n.accounting.ht_cost_label[lang]}: − {fmtEur(totalCost)}</span>
@@ -366,11 +383,13 @@ export default function HousesTab({ data, handlers }: Props) {
                 </button>
                 {isOpen && (bookingLines.length === 0 ? (
                   <p className="px-4 py-6 text-gray-400 dark:text-gray-400 text-sm text-center">{i18n.accounting.ht_no_bookings[lang].replace('{season}', period === 'season' ? i18n.accounting.ht_this_season[lang] : '')}</p>
-                ) : (
+                ) : (<>
+                  <PalmeirasLegend lang={lang} guestUnpaid only={STAY_STATUSES.filter(st => counts[st])} className="px-4 py-2 border-b border-gray-100 dark:border-gray-800" />
                   <div className="overflow-x-auto"><table className="w-full text-sm">
                     <thead className="bg-gray-50 dark:bg-gray-800 border-b">
                       <tr>
                         <th className="px-2 sm:px-4 py-2 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">{i18n.accounting.palm_client_col[lang]}</th>
+                        <th className="px-2 sm:px-4 py-2 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">{i18n.accounting.ht_palmeiras_status_col[lang]}</th>
                         <th className="px-2 sm:px-4 py-2 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">{i18n.accounting.palm_period_col[lang]}</th>
                         <th className="px-2 sm:px-4 py-2 text-right text-xs font-semibold text-gray-400 dark:text-gray-400">{i18n.accounting.palm_nights_col[lang]}</th>
                         <th className="px-2 sm:px-4 py-2 text-right text-xs font-semibold text-red-400 dark:text-red-300">{i18n.accounting.palm_cost_col[lang]}</th>
@@ -380,8 +399,15 @@ export default function HousesTab({ data, handlers }: Props) {
                     </thead>
                     <tbody>
                       {bookingLines.map((line, i) => (
-                        <tr key={`${line.bookingId}-${i}`} className="border-b last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800">
-                          <td className="px-2 sm:px-4 py-2 font-medium text-gray-700 dark:text-gray-300">{line.clientName}</td>
+                        <tr key={`${line.bookingId}-${i}`} className={`border-b last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800 ${STAY_STATUS_CLS[line.status].row}`}>
+                          <td className="px-2 sm:px-4 py-2 font-medium text-gray-700 dark:text-gray-300">
+                            <span className="text-xs text-gray-400 dark:text-gray-500 mr-1">#{line.bookingNumber}</span>{line.clientName}
+                            {line.provisional && <span className="ml-1.5 text-[11px] text-yellow-700 dark:text-yellow-400">({i18n.accounting.ht_provisional[lang]})</span>}
+                          </td>
+                          <td className="px-2 sm:px-4 py-2">
+                            <span className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap ${STAY_STATUS_CLS[line.status].pill}`}>{STAY_STATUS_TEXT[lang].short[line.status]}</span>
+                            {line.unpaid && <span className="ml-1.5 text-[11px] whitespace-nowrap text-amber-700 dark:text-amber-400" title={STAY_STATUS_TEXT[lang].guestUnpaidLong}>{STAY_STATUS_TEXT[lang].guestUnpaid}</span>}
+                          </td>
                           <td className="px-2 sm:px-4 py-2 text-gray-500 dark:text-gray-400 text-xs whitespace-nowrap">{line.checkIn} → {line.checkOut}</td>
                           <td className="px-2 sm:px-4 py-2 text-right text-gray-500 dark:text-gray-400">{line.nights}</td>
                           <td className="px-2 sm:px-4 py-2 text-right text-red-500 dark:text-red-400">{fmtEur(line.costRate)}</td>
@@ -393,7 +419,7 @@ export default function HousesTab({ data, handlers }: Props) {
                       ))}
                     </tbody>
                   </table></div>
-                ))}
+                </>))}
               </div>
               )
             })}

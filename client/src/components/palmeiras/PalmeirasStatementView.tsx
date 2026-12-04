@@ -9,11 +9,16 @@ import type { ReactNode } from 'react'
 import { fmtDate } from '../../utils/dates'
 import {
   type Statement, type StatementInput, type StayInternals, PALMEIRAS_COMMISSION_PCT, RENT_PERIOD_DAY,
-  fmtEurCents, fmtMzn, balanceSentence, balanceSentenceMzn, rowMzn,
+  fmtEurCents, fmtMzn, balanceSentence, balanceSentenceMzn, rowMzn, openSummary,
 } from '../../utils/palmeirasStatement'
+import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 import { usePref } from '../../pages/taxiShareUI'
 import PalmeirasTimeline from './PalmeirasTimeline'
 import PalmeirasLedger, { KIND_BADGE } from './PalmeirasLedger'
+import PalmeirasOpenSince from './PalmeirasOpenSince'
+
+/** The « Open since » box is a trial (gui, 2026-12-04): false hides it everywhere. */
+const SHOW_OPEN_SINCE = true
 
 type View = 'timeline' | 'table'
 
@@ -94,6 +99,8 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
         )}
       </div>
 
+      {SHOW_OPEN_SINCE && <PalmeirasOpenSince open={openSummary(st)} showEur={showEur} />}
+
       {/* View + currency */}
       <div className="flex flex-wrap items-center gap-2">
         {toggle(view, [['timeline', '📅 Timeline'], ['table', '📋 Table']] as const, v => setView(v as View))}
@@ -141,8 +148,15 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
       {/* How to read it */}
       <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 text-sm text-gray-700 dark:text-gray-300 space-y-1.5">
         <p className="font-semibold text-gray-800 dark:text-gray-200">How this account works</p>
-        <p>{badge('stay_ours')} the guest paid BKC: BKC owes the Palmeiras their price per night, minus {PALMEIRAS_COMMISSION_PCT}%.</p>
-        <p>{badge('stay_direct')} the guest paid the Palmeiras: the Palmeiras owes BKC {PALMEIRAS_COMMISSION_PCT}% of what the guest paid.</p>
+        <p>Guest paid BKC: BKC owes the Palmeiras their price per night, minus {PALMEIRAS_COMMISSION_PCT}%. Guest paid the Palmeiras: the Palmeiras owes BKC {PALMEIRAS_COMMISSION_PCT}% of what the guest paid. Each stay has one colour, on the timeline, in the table and on the printed sheets:</p>
+        <ul className="pl-1 space-y-1">
+          {(['ours_open', 'direct_open', 'ours_settled', 'direct_settled', 'upcoming'] as const).map(st => (
+            <li key={st} className="flex items-center gap-2">
+              <span className={`px-1.5 py-0.5 rounded text-xs ${STAY_STATUS_CLS[st].pill}`}>{STAY_STATUS_TEXT.en.short[st]}</span>
+              <span>{STAY_STATUS_TEXT.en.long[st]}</span>
+            </li>
+          ))}
+        </ul>
         <p>{badge('card')} a BKC guest paid on the Palmeiras card terminal: the Palmeiras owes BKC that amount.</p>
         <p>{badge('rent')} the house BKC rents from the Palmeiras, from the {RENT_PERIOD_DAY}th to the {RENT_PERIOD_DAY}th.</p>
         <p>{badge('settlement')} a payment between us: it is deducted from the balance. A rent paid on its own shows « ✓ Paid » on the timeline.</p>

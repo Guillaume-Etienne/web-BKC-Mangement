@@ -3,13 +3,16 @@
 // the middle of the departure day), coloured by who collected the money and
 // carrying what the stay weighs in the account. Under the grid, one total per
 // month. Shared by the admin tab and the Palmeiras share page.
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { addDaysISO, daysBetween, fmtDate, fromISODate, todayISO } from '../../utils/dates'
 import {
   type Statement, type StatementInput, type StatementStay,
   stayAmounts, stayMznAmount, stayRef, fmtEurCents, fmtMzn, fmtMznExact, fmtMonthLong, rowMzn, PALMEIRAS_COMMISSION_PCT,
   PALMEIRAS_RENT_START_MONTH, rentPeriod, rentPayment,
 } from '../../utils/palmeirasStatement'
+import { stayStatus, STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
+import PalmeirasLegend from './PalmeirasLegend'
+import Modal from '../common/Modal'
 
 const CELL_W = 36   // px per day — wider than the planning, the bars carry amounts
 
@@ -57,11 +60,15 @@ interface Props {
   onPayRent?: (month: string, amount: number, amountMzn: number | null) => void
   /** The usual monthly rent, shown on the add button. */
   defaultRentMzn?: number
+  /** Admin only: opens the booking behind a stay (from its card). */
+  onOpenBooking?: (bookingNumber: number) => void
 }
 
-export default function PalmeirasTimeline({ input, statement, showEur = false, onAddRent, onPayRent, defaultRentMzn }: Props) {
+export default function PalmeirasTimeline({ input, statement, showEur = false, onAddRent, onPayRent, defaultRentMzn, onOpenBooking }: Props) {
   const today = todayISO()
   const scroller = useRef<HTMLDivElement>(null)
+  // A tapped bar opens its card: the hover title does not exist on a phone.
+  const [picked, setPicked] = useState<StatementStay | null>(null)
 
   const bungalows = useMemo(() => {
     const names = new Set([...(input.bungalows ?? []), ...input.stays.map(s => s.bungalow)])
@@ -147,12 +154,9 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
         </div>
       </header>
 
-      {/* Legend */}
-      <div className="px-4 py-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-600 dark:text-gray-400 border-b border-gray-100 dark:border-gray-800">
-        <span className="flex items-center gap-1.5"><span className="w-4 h-3 rounded-sm bg-purple-500" /> Guest paid the Palmeiras → {PALMEIRAS_COMMISSION_PCT}% owed to BKC</span>
-        <span className="flex items-center gap-1.5"><span className="w-4 h-3 rounded-sm bg-sky-500" /> Guest paid BKC → cost owed to the Palmeiras</span>
-        <span className="flex items-center gap-1.5"><span className="w-4 h-3 rounded-sm border-2 border-dashed border-gray-400" /> Provisional</span>
-      </div>
+      {/* Legend — the same everywhere (palmeirasStayStatus) */}
+      <PalmeirasLegend provisional className="px-4 py-2 border-b border-gray-100 dark:border-gray-800" />
+      <p className="px-4 pt-1.5 text-[11px] text-gray-400 dark:text-gray-500 print:hidden">Tap a stay for its details.</p>
 
       {/* pb: room for Firefox's overlay scrollbar, which would cover the last row. */}
       <div ref={scroller} className="overflow-x-auto pb-3.5 print:pb-0">
@@ -213,10 +217,11 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
                     // amount only (the colour says which side), the rest on hover.
                     const short = nights < 3
                     return (
-                      <div key={i} title={stayTitle(input, s, showEur)} style={{ left, width }}
-                        className={`absolute top-1.5 h-10 rounded-md text-white overflow-hidden whitespace-nowrap shadow-sm flex flex-col justify-center leading-tight
-                          ${short ? 'px-0.5 items-center text-center' : 'px-1.5'}
-                          ${s.paid_direct ? 'bg-purple-500 dark:bg-purple-600' : 'bg-sky-500 dark:bg-sky-600'}
+                      <button type="button" key={i} title={stayTitle(input, s, showEur)} style={{ left, width }}
+                        onClick={() => setPicked(s)}
+                        className={`absolute top-1.5 h-10 rounded-md text-white text-left overflow-hidden whitespace-nowrap shadow-sm flex flex-col justify-center leading-tight cursor-pointer hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-teal-500
+                          ${short ? 'px-0.5 items-center text-center' : 'px-1.5 items-start'}
+                          ${STAY_STATUS_CLS[stayStatus(s, today)].bar}
                           ${s.provisional ? 'opacity-70 outline-2 outline-dashed outline-offset-[-2px] outline-white/80' : ''}`}>
                         {short ? (<>
                           <span className="text-[11px] font-semibold">#{s.booking_number}</span>
@@ -227,7 +232,7 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
                             #{s.booking_number} · {amount} {s.paid_direct ? 'BKC' : 'Palm.'}
                           </span>
                         </>)}
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -317,6 +322,57 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
           </div>
         </div>
       </div>
+      {picked && <StayCard s={picked} input={input} showEur={showEur} today={today} onClose={() => setPicked(null)} onOpenBooking={onOpenBooking} />}
     </section>
+  )
+}
+
+/** One stay, in full: who, where, when, who was paid, what it weighs between
+ *  us and where it stands. Opened by tapping its bar. */
+function StayCard({ s, input, showEur, today, onClose, onOpenBooking }: {
+  s: StatementStay; input: StatementInput; showEur: boolean; today: string
+  onClose: () => void; onOpenBooking?: (bookingNumber: number) => void
+}) {
+  const a = stayAmounts(s)
+  const st = stayStatus(s, today)
+  const money = stayMoney(input, s)
+  const eur = (n: number) => (showEur ? ` (≈ ${fmtEurCents(n)})` : '')
+  const row = (k: string, v: React.ReactNode) => (
+    <div className="flex justify-between gap-4 py-1.5 border-b border-gray-100 dark:border-gray-800 last:border-0">
+      <dt className="text-gray-500 dark:text-gray-400">{k}</dt><dd className="text-right font-medium text-gray-800 dark:text-gray-200">{v}</dd>
+    </div>
+  )
+  return (
+    <Modal onClose={onClose} lightDismiss labelledBy="stay-card-title">
+      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-md p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 id="stay-card-title" className="text-lg font-bold text-gray-900 dark:text-gray-100">{s.guest || `#${s.booking_number}`}</h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Booking #{s.booking_number} · {s.bungalow}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-2xl leading-none">×</button>
+        </div>
+        <p className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className={`px-2 py-0.5 rounded text-xs font-semibold ${STAY_STATUS_CLS[st].pill}`}>{STAY_STATUS_TEXT.en.long[st]}</span>
+          {s.provisional && <span className="px-2 py-0.5 rounded text-xs bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300">Provisional</span>}
+        </p>
+        <dl className="mt-3 text-sm">
+          {row('Dates', `${fmtDate(s.check_in)} → ${fmtDate(s.check_out)}`)}
+          {row('Nights', a.nights)}
+          {row('Guest paid', s.paid_direct ? 'the Palmeiras' : 'BKC')}
+          {s.paid_direct
+            ? row(`${PALMEIRAS_COMMISSION_PCT}% owed to BKC`, `${money}${eur(a.toUs)}`)
+            : row('Owed to the Palmeiras', `${money}${eur(a.toPalmeiras)}`)}
+          {s.paid_direct && row('Guest paid the Palmeiras', a.mzn ? fmtMznExact(a.mzn.gross) : fmtEurCents(a.gross))}
+          {row('Settled', s.settled_on ? `✓ ${fmtDate(s.settled_on)}` : st === 'upcoming' ? 'not due yet' : 'not yet')}
+        </dl>
+        {onOpenBooking && (
+          <button type="button" onClick={() => { onClose(); onOpenBooking(s.booking_number) }}
+            className="mt-4 text-sm font-medium text-blue-600 dark:text-blue-400 hover:underline">
+            Open booking #{s.booking_number} →
+          </button>
+        )}
+      </div>
+    </Modal>
   )
 }

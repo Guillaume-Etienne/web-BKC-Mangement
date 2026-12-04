@@ -47,7 +47,7 @@ describe('palmeirasExports', () => {
   it('never prints a selling price: a BKC-collected stay shows the cost only', () => {
     const html = buildExportDocument('list', input([stay({ cost_per_night: 50 })]), '2026-10', OPTS)
     expect(html).toContain('≈ 10,800 MZN')
-    expect(html).toContain('Paid to BKC')
+    expect(html).toContain('Via BKC · 85% owed')   // the status colour's label (palmeirasStayStatus)
   })
 
   it('escapes guest names', () => {

@@ -16,6 +16,8 @@ import {
   buildLedger, fmtEurCents, fmtMonthLong, balanceSentence, balanceSentenceMzn, fmtMzn, rowMzn,
   summarizeInternals, PALMEIRAS_COMMISSION_PCT,
 } from '../../utils/palmeirasStatement'
+import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
+import PalmeirasLegend from './PalmeirasLegend'
 
 export const KIND_BADGE: Record<LedgerKind, { label: string; cls: string }> = {
   stay_ours:   { label: 'Booked & paid via BKC', cls: 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300' },
@@ -96,7 +98,11 @@ function InternalCells({ row }: { row: StayInternal | undefined }) {
 }
 
 function Row({ r, muted, action, showEur, internals }: { r: LedgerRow; muted?: boolean; action?: ReactNode; showEur: boolean; internals?: StayInternals }) {
-  const b = KIND_BADGE[r.kind]
+  // A stay wears its status colour (the same everywhere: palmeirasStayStatus);
+  // the other lines keep the badge of their kind.
+  const b = r.status
+    ? { label: STAY_STATUS_TEXT.en.short[r.status], cls: STAY_STATUS_CLS[r.status].pill }
+    : KIND_BADGE[r.kind]
   const internal = internals?.[r.key]
   const mzn = rowMzn(r)
   return (
@@ -108,6 +114,7 @@ function Row({ r, muted, action, showEur, internals }: { r: LedgerRow; muted?: b
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`px-1.5 py-0.5 rounded text-[11px] ${b.cls}`}>{b.label}</span>
           {r.provisional && <span className="px-1.5 py-0.5 rounded text-[11px] bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300">Provisional</span>}
+          {r.settledOn && <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-600 text-white whitespace-nowrap">✓ Settled {fmtDate(r.settledOn)}</span>}
           <span className="font-medium text-gray-800 dark:text-gray-200">{r.title}</span>
           {action}
         </div>
@@ -144,6 +151,7 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
   const cols = stayInternals ? 7 : 5
   return (
     <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+      <PalmeirasLegend className="px-3 py-2 border-b border-gray-100 dark:border-gray-800" />
       <div className="overflow-x-auto">
         <table className={`w-full text-sm ${stayInternals ? 'min-w-[900px]' : 'min-w-[680px]'}`}>
           <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-800">

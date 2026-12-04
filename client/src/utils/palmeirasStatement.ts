@@ -12,9 +12,10 @@
 // entered in MZN) carries that exact amount in `mzn`, and its euros are only the
 // equivalent at the rate of its date. A line with euros only (older data) gets
 // an MZN equivalent, marked ≈. The MZN balance adds the MZN of each line.
-import { fmtDate, todayISO } from './dates'
+import { daysBetween, fmtDate, todayISO } from './dates'
 import { rateOn, type EurMznRatePoint } from './exchangeRates'
 import { PALMEIRAS_COMMISSION_PCT, palmeirasCostMzn, palmeirasCommissionMzn } from './palmeirasTerms'
+import { stayStatus, type StayStatus } from './palmeirasStayStatus'
 
 export { PALMEIRAS_COMMISSION_PCT }
 
@@ -48,6 +49,9 @@ export interface StatementStay {
    *  of it; the guest paid us: we owe them the rest. `withMznAmounts` then sets
    *  the euro fields from it, at the rate of the arrival. */
   palmeiras_price_mzn?: number | null
+  /** The date of the settlement that covers this stay (2026-12: « X réglé le Y »).
+   *  Absent/null: still open between us. */
+  settled_on?: string | null
 }
 
 export interface StatementInput {
@@ -87,6 +91,10 @@ export interface StatementLine {
   mzn?: number | null
   /** The rate of this line's date; null when there is none. */
   rate?: number | null
+  /** A stay line: where it stands with the Palmeiras (colour, legend). */
+  status?: StayStatus
+  /** The date this line was settled between us, when it is (stay or rent). */
+  settledOn?: string | null
 }
 
 export interface StatementMonth {
@@ -277,6 +285,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtMznExact(price)} = ${fmtMznExact(mzn.gross)}`
           : `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtEurCents(s.price_per_night ?? 0)} = ${fmtEurCents(gross)}${mznNote(gross, s.check_in)}`,
         toUs, toPalmeiras: 0, mzn: mzn?.toUs ?? null,
+        status: stayStatus(s, today), settledOn: s.settled_on ?? null,
       })
     } else {
       lines.push({
@@ -286,6 +295,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · ${nightsText(nights)} × ${fmtMznExact(price)} − ${PALMEIRAS_COMMISSION_PCT}% = ${fmtMznExact(mzn.toPalmeiras)}`
           : `${period} · ${nightsText(nights)} × ${fmtEurCents(s.cost_per_night ?? 0)}${mznNote(s.cost_per_night ?? 0, s.check_in)}`,
         toUs: 0, toPalmeiras, mzn: mzn?.toPalmeiras ?? null,
+        status: stayStatus(s, today), settledOn: s.settled_on ?? null,
       })
     }
   })
@@ -328,6 +338,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       title: `House rent ${fmtDate(p.start)} → ${fmtDate(p.end)}`,
       detail: r.amount_mzn ? fmtMznExact(r.amount_mzn) : '',
       toUs: 0, toPalmeiras: r2(r.amount), mzn: r.amount_mzn ?? null,
+      settledOn: rentPayment(input, r.month)?.date ?? null,
     })
   }
 
@@ -409,6 +420,67 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
     balance: r2(toUs - toPalmeiras + paidByUs - paidByThem),
     toUsMzn, toPalmeirasMzn, paidByUsMzn, paidByThemMzn, balanceMzn,
     mznExact: due.every(l => !!l.mzn || (!l.toUs && !l.toPalmeiras)) && settlements.every(s => !!s.mzn),
+  }
+}
+
+// ── What is still open between us, and since when (2026-12, an ESSAI) ───────
+// The Palmeiras drags its feet over the monthly accounts (gui): this says, plainly,
+// how old the oldest unsettled line is and what each month still holds, both
+// ways. A line is open until a settlement covers it (a stay's `settled_on`, a
+// rent's payment). A payment not yet matched to lines is shown on its own.
+
+export interface OpenMonth {
+  month: string
+  toUs: number; toPalmeiras: number
+  toUsMzn: number | null; toPalmeirasMzn: number | null
+  exact: boolean
+}
+
+export interface OpenSummary {
+  /** Date of the oldest open line; null: nothing open. */
+  since: string | null
+  days: number
+  /** Oldest month first. */
+  months: OpenMonth[]
+  toUs: number; toPalmeiras: number
+  toUsMzn: number | null; toPalmeirasMzn: number | null
+  exact: boolean
+  /** Payments between us not tied to any line yet (euros + meticals). */
+  unmatched: { byUs: number; byThem: number; byUsMzn: number | null; byThemMzn: number | null }
+}
+
+export function openSummary(st: Statement, today: string = todayISO()): OpenSummary {
+  const open = st.months.flatMap(m => m.lines).filter(l => (l.toUs || l.toPalmeiras) && !l.settledOn)
+  const add = (t: number | null, m: number | null) => (t === null || m === null ? null : r2(t + m))
+  const byMonth: Record<string, OpenMonth> = {}
+  for (const l of open) {
+    const key = l.date.slice(0, 7)
+    const m = (byMonth[key] ??= { month: key, toUs: 0, toPalmeiras: 0, toUsMzn: 0, toPalmeirasMzn: 0, exact: true })
+    const mzn = rowMzn(l)
+    if (l.toUs) { m.toUs = r2(m.toUs + l.toUs); m.toUsMzn = add(m.toUsMzn, mzn) }
+    if (l.toPalmeiras) { m.toPalmeiras = r2(m.toPalmeiras + l.toPalmeiras); m.toPalmeirasMzn = add(m.toPalmeirasMzn, mzn) }
+    m.exact = m.exact && !!l.mzn
+  }
+  const months = Object.values(byMonth).sort((a, b) => a.month.localeCompare(b.month))
+  const since = open.length ? open.map(l => l.date).sort()[0] : null
+  const sum = (k: 'toUs' | 'toPalmeiras') => r2(months.reduce((t, m) => t + m[k], 0))
+  const sumMzn = (k: 'toUsMzn' | 'toPalmeirasMzn') => months.reduce<number | null>((t, m) => add(t, m[k]), 0)
+  // A payment tied to a rent period settles that rent; any other one is not
+  // tied to lines yet.
+  const loose = st.settlements.filter(x => !x.rent_month)
+  const looseSum = (dir: 'us_to_palmeiras' | 'palmeiras_to_us') => r2(loose.filter(x => x.direction === dir).reduce((t, x) => t + x.amount, 0))
+  const looseMzn = (dir: 'us_to_palmeiras' | 'palmeiras_to_us') => loose.filter(x => x.direction === dir)
+    .reduce<number | null>((t, x) => add(t, rowMzn({ toUs: x.amount, toPalmeiras: 0, mzn: x.mzn, rate: x.rate })), 0)
+  return {
+    since, days: since ? Math.max(0, daysBetween(since, today)) : 0,
+    months,
+    toUs: sum('toUs'), toPalmeiras: sum('toPalmeiras'),
+    toUsMzn: sumMzn('toUsMzn'), toPalmeirasMzn: sumMzn('toPalmeirasMzn'),
+    exact: months.every(m => m.exact),
+    unmatched: {
+      byUs: looseSum('us_to_palmeiras'), byThem: looseSum('palmeiras_to_us'),
+      byUsMzn: looseMzn('us_to_palmeiras'), byThemMzn: looseMzn('palmeiras_to_us'),
+    },
   }
 }
 

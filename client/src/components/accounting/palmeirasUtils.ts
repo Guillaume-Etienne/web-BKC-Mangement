@@ -1,6 +1,8 @@
 import type { SharedAccountingData } from './types'
-import type { PalmeirasRent, PalmeirasReversal, PalmeirasEntry, PalmeirasSettlement } from '../../types/database'
-import { countNights, isRoomPaidToOwner } from './utils'
+import type { Booking, PalmeirasRent, PalmeirasReversal, PalmeirasEntry, PalmeirasSettlement } from '../../types/database'
+import { stayStatus, type StayStatus } from '../../utils/palmeirasStayStatus'
+import { todayISO } from '../../utils/dates'
+import { countNights, isRoomPaidToOwner, computeBookingTotal, computeBookingDiscounts, computeBookingPaid } from './utils'
 import { bungalowCostPerNight, rateOn } from '../../utils/exchangeRates'
 import { PALMEIRAS_COMMISSION_PCT, stayInternal, stayLineKey, withMznAmounts, type StatementInput, type StatementStay, type StayInternals } from '../../utils/palmeirasStatement'
 
@@ -21,6 +23,9 @@ export interface BungalowRow {
    *  the rate of the arrival when it is known (2026-11-08), else sellRate. */
   paidRate?: number
   month: string      // YYYY-MM, the booking check-in month
+  bookingNumber: number
+  /** Where the stay stands with the Palmeiras (palmeirasStayStatus). */
+  status: StayStatus
 }
 
 export interface PalmeirasTotals {
@@ -75,6 +80,8 @@ export function buildBungalowRows(data: SharedAccountingData): BungalowRow[] {
       paidToOwner,
       paidRate,
       month:  booking.check_in.slice(0, 7),
+      bookingNumber: booking.booking_number,
+      status: stayStatus({ paid_direct: paidToOwner, check_in: booking.check_in }),
     })
   }
   return rows
@@ -220,4 +227,25 @@ export function computePalmeirasTotals(
     freeExpenses,
     net: reversalsNet + bungalowMargin + freeIncome - rent - freeExpenses,
   }
+}
+
+/** Admin: where one bungalow stay stands with the Palmeiras — the colour every
+ *  BKC screen shows for it (palmeirasStayStatus). `settled_on` comes with the
+ *  settlements tied to lines (« X réglé le Y »); until one covers it, it is open. */
+export function bungalowStayStatus(
+  data: Pick<SharedAccountingData, 'bookingRoomPrices'>,
+  booking: { id: string; check_in: string },
+  roomId: string,
+  today: string = todayISO(),
+  settledOn: string | null = null,
+): StayStatus {
+  return stayStatus({ paid_direct: isRoomPaidToOwner(booking.id, roomId, data), check_in: booking.check_in, settled_on: settledOn }, today)
+}
+
+/** Admin only (💶): a stay begun whose guest has not fully paid BKC. Not the
+ *  Palmeiras' business — BKC owes them their share all the same. */
+export function guestUnpaid(booking: Booking, data: SharedAccountingData, today: string = todayISO()): boolean {
+  if (booking.check_in > today) return false
+  const due = computeBookingTotal(booking, data) - computeBookingDiscounts(booking.id, data.payments) - computeBookingPaid(booking.id, data.payments)
+  return due > 0.5
 }
