@@ -26,11 +26,11 @@ Ordre : 1 maisons → 2/4/5 → 3 → 6/7/8. Tout sur TEST, montrer à l'écran 
 ## 🏄 2026-12-03 — Page moniteur (lien `instructor`) : lisibilité, puis point par élève avant départ
 **Chantier 1 — lisibilité : ✅ codé** (**gui doit pousser**, aucune migration ; build ✅, 1062 tests ✅ ; **vu à l’écran sur TEST 2026-12-03** — desktop + iframe 390 px, Rémi oct. : semaines, recherche, Wing, tout ouvrir/fermer ; « à venir » non vu, TEST n’a pas de cours futurs).
 Onglet Heures : semaine par semaine, la plus récente en haut ; la semaine en cours est ouverte, les autres repliées (P/G/S + heures + nombre de cours), avec « Tout ouvrir / fermer ». Une ligne par cours (horaire, lettre P/G/S, durée, badge Wing, élèves). Recherche d'élève : elle filtre la liste ET les totaux (« point par élève » sur sa part). Totaux : « dont X h à venir ». `discipline` lue avec les cours (GRANT anon vérifié en PROD) ; la 2e lecture d'Outlook est supprimée. Logique dans `pages/instructorShareWeeks.ts` (+ tests).
-**Chantier 2 — onglet « Mes élèves » : ⏸️ ATTENDRE le feu vert de gui** (décisions 2026-12-03) :
-- Élèves triés par date de départ, détail daté, référence = prépayé (Outlook) ou forfait agence si connue.
-- **Interrupteur** « mes heures seulement » (a) ↔ « + heures des autres moniteurs, sans nom » (b) → RPC SECURITY DEFINER (le token ne voit que ses cours). Le même biais fausse aujourd'hui le « Reste » d'Outlook.
-- Date de départ de ses élèves : RPC à écrire (`instructor_outlook_bookings()` ne couvre que les élèves avec une intention).
-- **Bouton « ✅ C'est bon / ⚠ souci »** : pas tout de suite (le moniteur le dira de vive voix), mais l'idée est retenue → table de validations + RPC d'écriture (modèle `manager_assign_driver`), bandeau « pas encore confirmé » ; une modif après validation → « à revérifier ».
+**Chantier 2 — onglet « 👥 Students » : ✅ codé 2026-12-04** (go gui ; **gui doit pousser** ; migration `2026-12-04_instructor_students.sql` **TEST ✅ + PROD ✅** par Claude ; build ✅, 1076 tests ✅ ; **pas vu à l'écran** — serveur de dev arrêté faute de mémoire, à revoir sur TEST/PROD après le push).
+- RPC `instructor_students()` (SECURITY DEFINER, token `instructor` seulement) : par élève de SES cours/intentions, séjours non annulés partis ≤ 30 j → dates du séjour, heures des AUTRES moniteurs en totaux (type + kite/wing, jamais de nom), forfait agence en heures (inclus/utilisées, tous moniteurs). Vérifié : TEST anon (3 lignes ; sans token / faux token → [] ; `bookings` toujours fermée) + corps rejoué en admin (totaux = requête indépendante) ; PROD curl anon lien Rémi → 15 élèves / 12 résas, 0,66 s ; sans token → [].
+- Onglet : sections ⏰ Partent bientôt (départ ≤ 3 j, `LEAVING_SOON_DAYS`) / 🏖️ Sur place / 👋 Partis (30 j) ; une carte par résa, une ligne par personne (kite/wing + P/G/S), prépayé Outlook comparé (✓ / encore à donner / en trop), forfait agence, « Mes cours » dépliable. Interrupteur « My hours » ↔ « + other instructors » (défaut, préférence `instructor_students_scope`). Logique `pages/instructorStudents.ts` (+ tests). Élèves pas encore arrivés : non listés (Outlook).
+- **Outlook : le « Reste » compte maintenant les heures des autres moniteurs** (même RPC). Onglet Outlook renommé « 🔭 Outlook 🧪 » pour que 3 onglets tiennent sur téléphone.
+- **Reste : bouton « ✅ C'est bon / ⚠ souci »** : pas tout de suite (le moniteur le dira de vive voix), mais l'idée est retenue → table de validations + RPC d'écriture (modèle `manager_assign_driver`), bandeau « pas encore confirmé » ; une modif après validation → « à revérifier ».
 - Walk-ins : pas traités pour l'instant (aucun souci rencontré).
 
 ## ✅ Livré 2026-12-03 — Location « Wing » (aile + planche) (**gui doit pousser** ; migrations `2026-12-03_rental_wing_enum.sql` + `2026-12-03b_rental_wing.sql` TEST+PROD ✅, vérifiées en base)
@@ -159,6 +159,8 @@ Décisions gui :
 - Plan : 1 util pur partagé (`utils/perPersonSplit.ts`) + tests sur cas réels (#056, résa agence, San Martinho, walk-in), puis les 2 écrans branchés dessus ; si Σ ≠ total, l'écran l'affiche au lieu de mentir.
 
 ## 🚨 Migrations SQL — registre
+
+✅ **`2026-12-04_instructor_students.sql`** (TEST ✅ + PROD ✅ 2026-12-04 par Claude, go gui ; fonction seule, aucune table ouverte ; curl anon : TEST lien moniteur temporaire → ses élèves, sans token / token bidon → [] ; PROD lien de Rémi → 15 lignes, sans token → []).
 
 ✅ **`2026-11-15b_split_per_person.sql`** (TEST ✅ + PROD ✅ 2026-11-15 par Claude, accord gui ; curl anon sur les deux : `booking_charges.participant_id` et `booking_participants.brings_own_gear` → 200 ([] sans token, sa résa avec un token client) ; `booking_charges.notes` et `booking_participants.passport_number` → toujours 42501) — « pour qui » sur un extra (FK ON DELETE SET NULL) + `brings_own_gear` lisible par la page client. Strictement additive. Passée AVANT le push (l'admin écrit `participant_id` à chaque extra).
 

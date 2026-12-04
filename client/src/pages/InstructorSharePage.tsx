@@ -8,6 +8,7 @@ import { legacySeasonYear } from '../utils/seasonWindow'
 import { loadCheck, retryOnce } from '../utils/shareLoad'
 import { LoadIssueBanner, LoadFailedScreen } from '../components/common/LoadIssueBanner'
 import { type Hours, emptyHours, groupByWeek, defaultOpenWeek, namesMatch, mondayOf } from './instructorShareWeeks'
+import { type StudentRow, type BookingCard, type Section, buildStudentCards, shownHours, prepaidCheck } from './instructorStudents'
 
 interface Props { instructorId: string }
 
@@ -79,6 +80,31 @@ const tr = {
   today_lbl:    { en: 'today',               fr: 'aujourd’hui',          pt: 'hoje' },
   expand_all:   { en: 'Open all',            fr: 'Tout ouvrir',          pt: 'Abrir tudo' },
   collapse_all: { en: 'Close all',           fr: 'Tout fermer',          pt: 'Fechar tudo' },
+  // Students tab (2026-12-04)
+  tab_students: { en: 'Students',            fr: 'Élèves',               pt: 'Alunos' },
+  scope_mine:   { en: 'My hours',            fr: 'Mes heures',           pt: 'As minhas horas' },
+  scope_all:    { en: '+ other instructors', fr: '+ autres moniteurs',   pt: '+ outros instrutores' },
+  leaving_soon: { en: 'Leaving soon',        fr: 'Partent bientôt',      pt: 'Partem em breve' },
+  check_before: { en: 'Check their hours with them before they leave.', fr: 'Vérifie leurs heures avec eux avant leur départ.', pt: 'Confere as horas com eles antes da partida.' },
+  on_site:      { en: 'On site',             fr: 'Sur place',            pt: 'No local' },
+  gone:         { en: 'Left (last 30 days)', fr: 'Partis (30 derniers jours)', pt: 'Já partiram (últimos 30 dias)' },
+  leaves_today: { en: 'Leaves today',        fr: 'Part aujourd’hui',     pt: 'Parte hoje' },
+  leaves_tomorrow: { en: 'Leaves tomorrow',  fr: 'Part demain',          pt: 'Parte amanhã' },
+  leaves_in:    { en: 'Leaves in {n} days',  fr: 'Part dans {n} jours',  pt: 'Parte em {n} dias' },
+  left_on:      { en: 'Left on',             fr: 'Parti le',             pt: 'Partiu a' },
+  no_lesson_yet: { en: 'No lesson yet',      fr: 'Pas encore de cours',  pt: 'Ainda sem aulas' },
+  with_others:  { en: 'with other instructors', fr: 'avec d’autres moniteurs', pt: 'com outros instrutores' },
+  not_counted:  { en: 'not counted',         fr: 'non comptées',         pt: 'não contadas' },
+  all_given:    { en: 'all given',           fr: 'toutes données',       pt: 'todas dadas' },
+  still_to_give: { en: 'still to give',      fr: 'encore à donner',      pt: 'ainda por dar' },
+  over:         { en: 'more than prepaid',   fr: 'de plus que prépayé',  pt: 'a mais do que pré-pago' },
+  package:      { en: 'Package',             fr: 'Forfait',              pt: 'Pacote' },
+  used:         { en: 'used',                fr: 'utilisées',            pt: 'usadas' },
+  all_instructors: { en: 'all instructors',  fr: 'tous moniteurs',       pt: 'todos os instrutores' },
+  my_lessons:   { en: 'My lessons',          fr: 'Mes cours',            pt: 'As minhas aulas' },
+  others_not_detailed: { en: 'other instructors’ lessons not listed', fr: 'cours des autres moniteurs non détaillés', pt: 'aulas dos outros instrutores não listadas' },
+  no_students:  { en: 'No students on site or recently left.', fr: 'Aucun élève sur place ni parti récemment.', pt: 'Nenhum aluno no local nem partido recentemente.' },
+  students_unavailable: { en: 'This view is not available yet.', fr: 'Cette vue n’est pas encore disponible.', pt: 'Esta vista ainda não está disponível.' },
   // Outlook (upcoming students)
   outlook:      { en: 'My upcoming students', fr: 'Mes prochains élèves', pt: 'Os meus próximos alunos' },
   h_1w:         { en: '1 week',              fr: '1 semaine',            pt: '1 semana' },
@@ -168,9 +194,17 @@ export default function InstructorSharePage({ instructorId }: Props) {
 
   const [lang, setLang] = usePref<Lang>('instructor_share_lang', 'en')
   const [mode, setMode] = useState<Mode>('month')
-  // Hours = the page that has always been here. Outlook = new, still being tried (en test).
-  const [tab, setTab] = useState<'hours' | 'outlook'>('hours')
-  const [outlookLoaded, setOutlookLoaded] = useState(false)
+  // Hours = the page that has always been here. Students = the point per student before they
+  // leave (2026-12-04). Outlook = still being tried (en test).
+  const [tab, setTab] = useState<'hours' | 'students' | 'outlook'>('hours')
+  // Outlook and Students share one lazy load (intents + instructor_students()).
+  const [extrasLoaded, setExtrasLoaded] = useState(false)
+  // instructor_students() rows; null = not answered (yet, or failed: see studentsFailed).
+  const [studentRows, setStudentRows] = useState<StudentRow[] | null>(null)
+  const [studentsFailed, setStudentsFailed] = useState(false)
+  // The switch: my hours only, or + the other instructors' (default, decision gui 2026-12-04).
+  const [scope, setScope] = usePref<'mine' | 'all'>('instructor_students_scope', 'all')
+  const [openCards, setOpenCards] = useState<Set<string>>(new Set())
 
   const today = todayISO()
   const [month,  setMonth]  = useState(monthOf(today))
@@ -211,19 +245,33 @@ export default function InstructorSharePage({ instructorId }: Props) {
   }, [instructorId])
 
 
-  // Outlook (en test) loads ONLY when its tab is opened, and each read is separate: a column or
-  // function that is not migrated yet must never touch the hours tab (42501 kills a whole select).
+  // Outlook and Students load ONLY when one of their tabs is opened, and each read is separate: a
+  // column or function that is not migrated yet must never touch the hours tab (42501 kills a
+  // whole select).
   useEffect(() => {
-    if (tab !== 'outlook' || outlookLoaded) return
-    setOutlookLoaded(true)
+    if (tab === 'hours' || extrasLoaded) return
+    setExtrasLoaded(true)
     async function loadOutlook() {
-        const [intRes, datesRes] = await Promise.all([
+        const [intRes, datesRes, studRes] = await Promise.all([
           supabase.from('lesson_intents')
             .select('id, booking_id, participant_id, kind, planned_hours, prepaid_hours, window_start, window_end')
             .eq('instructor_id', instructorId),
           supabase.rpc('instructor_outlook_bookings'),
+          supabase.rpc('instructor_students'),
         ])
         if (!intRes.error) setIntents((intRes.data ?? []) as Intent[])
+        if (studRes.error) setStudentsFailed(true)
+        else {
+          // numeric columns: parsed here once, so nothing downstream adds strings.
+          setStudentRows(((studRes.data ?? []) as Record<string, unknown>[]).map(r => ({
+            participant_id: String(r.participant_id), booking_id: String(r.booking_id),
+            check_in: String(r.check_in), check_out: String(r.check_out),
+            other_private: Number(r.other_private), other_group: Number(r.other_group),
+            other_supervision: Number(r.other_supervision),
+            other_kite: Number(r.other_kite), other_wing: Number(r.other_wing),
+            package_hours: Number(r.package_hours), package_used: Number(r.package_used),
+          })))
+        }
         if (!datesRes.error) {
           setStayDates(new Map(((datesRes.data ?? []) as { booking_id: string; check_in: string; check_out: string }[])
             .map(b => [b.booking_id, { check_in: b.check_in, check_out: b.check_out }])))
@@ -241,7 +289,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
         }
     }
     loadOutlook()
-  }, [tab, outlookLoaded, instructorId])
+  }, [tab, extrasLoaded, instructorId])
 
   // Seasons the instructor has hours in, plus the current one, newest first.
   const seasonOptions = useMemo(() => {
@@ -337,6 +385,14 @@ export default function InstructorSharePage({ instructorId }: Props) {
         doneBy.set(k, (doneBy.get(k) ?? 0) + l.duration_hours)
       }
     }
+    // + the hours other instructors gave the same student: without them « Left » counted only
+    // this instructor's part and announced hours still owed that had been given (2026-12-04).
+    for (const r of studentRows ?? []) {
+      for (const kind of ['kite', 'wing'] as const) {
+        const h = kind === 'kite' ? r.other_kite : r.other_wing
+        if (h > 0) doneBy.set(`${r.participant_id}|${kind}`, (doneBy.get(`${r.participant_id}|${kind}`) ?? 0) + h)
+      }
+    }
     const rows = intents.flatMap(i => {
       const stay = stayDates.get(i.booking_id)         // absent = cancelled, over, or not a stay
       if (!stay) return []
@@ -349,7 +405,26 @@ export default function InstructorSharePage({ instructorId }: Props) {
     }).sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name))
     const sum = (k: 'kite' | 'wing') => rows.filter(r => r.kind === k).reduce((s, r) => s + (r.planned_hours ?? 0), 0)
     return { rows, kite: sum('kite'), wing: sum('wing') }
-  }, [intents, stayDates, lessons, students, horizon, today])
+  }, [intents, stayDates, lessons, students, horizon, today, studentRows])
+
+  // ── Students: one card per stay, leaving soon / on site / left ────────────────
+  const studentCards = useMemo(() => {
+    if (!studentRows) return null
+    const nameOf = (pid: string) => {
+      const g = students.get(pid)
+      return g ? `${displayFirstName(g.first_name)} ${g.last_name}`.trim() : '—'
+    }
+    return buildStudentCards(studentRows, lessons.map(l => ({
+      id: l.id, date: l.date, start: l.start_time.slice(0, 5), end: addHours(l.start_time, l.duration_hours),
+      type: l.type, hours: l.duration_hours, wing: (l.discipline ?? 'kite') !== 'kite',
+      participant_ids: l.participant_ids ?? [],
+    })), intents, nameOf, today)
+  }, [studentRows, lessons, intents, students, today])
+  const toggleCard = (id: string) => setOpenCards(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
 
   // ── Team load: everybody's planned hours, bucketed by day (week in season mode) ──
   const team = useMemo(() => {
@@ -409,6 +484,120 @@ export default function InstructorSharePage({ instructorId }: Props) {
 
   const periodTitle = mode === 'month' ? monthName(month, lang) : `${tr.season[lang]} ${seasonLabel(season)}`
 
+  const withOthers = scope === 'all'
+  const H = (n: number) => `${fmtH(n)} ${tr.hours_unit[lang]}`
+
+  function departureBadge(card: BookingCard) {
+    const d = card.daysLeft
+    const text = d < 0 ? `${tr.left_on[lang]} ${short(card.checkOut)}`
+      : d === 0 ? tr.leaves_today[lang] : d === 1 ? tr.leaves_tomorrow[lang]
+      : tr.leaves_in[lang].replace('{n}', String(d))
+    const cls = d < 0 ? 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+      : card.section === 'soon' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+      : 'bg-blue-50 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300'
+    return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${cls}`}>{text}</span>
+  }
+
+  function renderCard(card: BookingCard) {
+    const open = openCards.has(card.bookingId)
+    const otherTotal = card.people.reduce((s, p) => s + p.other.kite + p.other.wing, 0)
+    return (
+      <div key={card.bookingId} className={`bg-white dark:bg-gray-900 rounded-xl border overflow-hidden ${card.section === 'soon'
+        ? 'border-amber-300 dark:border-amber-800' : 'border-gray-200 dark:border-gray-800'}`}>
+        <div className="px-4 pt-3 pb-1 flex items-start justify-between gap-2">
+          <p className="text-xs tabular-nums text-gray-500 dark:text-gray-400 pt-0.5">{short(card.checkIn)} → {short(card.checkOut)}</p>
+          {departureBadge(card)}
+        </div>
+        <ul className="px-4 pb-2 divide-y divide-gray-100 dark:divide-gray-800">
+          {card.people.map(p => {
+            const h = shownHours(p, withOthers)
+            const otherH = p.other.kite + p.other.wing
+            return (
+              <li key={p.id} className="py-2 space-y-1">
+                <p className="font-bold text-gray-900 dark:text-gray-100">{p.name}</p>
+                {h.kite + h.wing === 0 ? (
+                  <p className="text-sm italic text-gray-400">{tr.no_lesson_yet[lang]}</p>
+                ) : (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-800 dark:text-gray-200">
+                    {(['kite', 'wing'] as const).filter(k => h[k] > 0).map(k => (
+                      <span key={k} className={`rounded px-1.5 py-0.5 text-xs font-bold ${k === 'kite'
+                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                        : 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300'}`}>
+                        {tr[k][lang]} {H(h[k])}
+                      </span>
+                    ))}
+                    <span className="inline-flex items-center gap-2 tabular-nums">
+                      {TYPES.filter(t => h.byType[t] > 0).map(t => (
+                        <span key={t} className="inline-flex items-center gap-1"><TypeLetter t={t} label={tr[t][lang]} />{H(h.byType[t])}</span>
+                      ))}
+                    </span>
+                  </p>
+                )}
+                {otherH > 0 && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    {withOthers ? `${tr.incl[lang]} ${H(otherH)} ${tr.with_others[lang]}` : `+ ${H(otherH)} ${tr.with_others[lang]} (${tr.not_counted[lang]})`}
+                  </p>
+                )}
+                {(['kite', 'wing'] as const).filter(k => p.prepaid[k] != null).map(k => {
+                  const prepaid = p.prepaid[k] as number
+                  if (!withOthers) return (
+                    <p key={k} className="text-xs text-gray-500 dark:text-gray-400">{tr.prepaid[lang]} {tr[k][lang]} {H(prepaid)}</p>
+                  )
+                  const c = prepaidCheck(h[k], prepaid)
+                  return (
+                    <p key={k} className={`text-xs font-semibold ${c.state === 'ok' ? 'text-emerald-700 dark:text-emerald-400'
+                      : c.state === 'left' ? 'text-amber-700 dark:text-amber-400' : 'text-red-600 dark:text-red-400'}`}>
+                      {tr.prepaid[lang]} {tr[k][lang]} {H(prepaid)} → {c.state === 'ok' ? `✓ ${tr.all_given[lang]}`
+                        : c.state === 'left' ? `${H(c.diff)} ${tr.still_to_give[lang]}` : `⚠ ${H(c.diff)} ${tr.over[lang]}`}
+                    </p>
+                  )
+                })}
+              </li>
+            )
+          })}
+        </ul>
+        {card.pkg && (
+          <p className="mx-4 mb-2 rounded-lg bg-gray-50 dark:bg-gray-800/60 px-3 py-1.5 text-xs text-gray-700 dark:text-gray-300">
+            📦 {tr.package[lang]} {H(card.pkg.included)} · {tr.used[lang]} {H(card.pkg.used)}
+            {' · '}<b>{tr.left[lang]} {H(Math.max(0, card.pkg.included - card.pkg.used))}</b>
+            <span className="text-gray-400"> ({tr.all_instructors[lang]})</span>
+          </p>
+        )}
+        {card.lessons.length > 0 && (
+          <>
+            <button onClick={() => toggleCard(card.bookingId)} aria-expanded={open}
+              className="w-full flex items-center gap-2 border-t border-gray-100 dark:border-gray-800 px-4 py-2 text-left text-xs font-medium text-blue-700 dark:text-blue-400 hover:bg-gray-50 dark:hover:bg-gray-800/60">
+              <span aria-hidden>{open ? '▾' : '▸'}</span>
+              {tr.my_lessons[lang]} ({card.lessons.length})
+              {withOthers && otherTotal > 0 && <span className="font-normal text-gray-400">· {tr.others_not_detailed[lang]}</span>}
+            </button>
+            {open && (
+              <ul className="pb-2">
+                {card.lessons.map(l => {
+                  const who = l.participant_ids.map(pid => card.people.find(p => p.id === pid)?.name).filter(Boolean)
+                  return (
+                    <li key={l.id} className={`flex items-start gap-2 px-4 py-1 text-sm ${l.date > today ? 'text-gray-500 dark:text-gray-400' : 'text-gray-900 dark:text-gray-100'}`}>
+                      <span className="tabular-nums w-12 shrink-0 text-gray-500 dark:text-gray-400">{short(l.date)}</span>
+                      <span className="tabular-nums w-[6.5rem] shrink-0">{l.start}–{l.end}</span>
+                      <TypeLetter t={l.type} label={tr[l.type][lang]} />
+                      <span className="tabular-nums w-10 shrink-0 text-right font-semibold">{H(l.hours)}</span>
+                      <span className="min-w-0 flex-1 break-words text-gray-600 dark:text-gray-300">
+                        {l.wing && (
+                          <span className="mr-1.5 rounded px-1 py-px text-[10px] font-bold uppercase bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300">{tr.wing[lang]}</span>
+                        )}
+                        {card.people.length > 1 ? who.join(', ') : ''}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-6">
@@ -427,20 +616,50 @@ export default function InstructorSharePage({ instructorId }: Props) {
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Segmented value={tab} onChange={setTab}
-              options={[{ v: 'hours', label: `⏱️ ${tr.tab_hours[lang]}` }, { v: 'outlook', label: `🔭 ${tr.tab_outlook[lang]} · ${tr.in_test[lang]}` }]} />
+              // Three tabs must fit a phone: « testing » is the 🧪, spelled out inside the tab.
+              options={[{ v: 'hours', label: `⏱️ ${tr.tab_hours[lang]}` }, { v: 'students', label: `👥 ${tr.tab_students[lang]}` },
+                        { v: 'outlook', label: `🔭 ${tr.tab_outlook[lang]} 🧪` }]} />
             {tab === 'hours' && (
               <Segmented value={mode} onChange={setMode}
                 options={[{ v: 'month', label: `📅 ${tr.month[lang]}` }, { v: 'season', label: `🌊 ${tr.season[lang]}` }]} />
             )}
+            {tab === 'students' && (
+              <Segmented value={scope} onChange={setScope}
+                options={[{ v: 'mine', label: tr.scope_mine[lang] }, { v: 'all', label: tr.scope_all[lang] }]} />
+            )}
           </div>
         </div>
+
+        {tab === 'students' && (
+          studentsFailed ? (
+            <p className="text-sm text-gray-500 dark:text-gray-400 italic py-6 text-center">{tr.students_unavailable[lang]}</p>
+          ) : !studentCards ? (
+            <p className="text-sm text-gray-400 dark:text-gray-400 italic py-6 text-center">{tr.loading[lang]}</p>
+          ) : studentCards.soon.length + studentCards.onsite.length + studentCards.gone.length === 0 ? (
+            <p className="text-sm text-gray-400 dark:text-gray-400 italic py-6 text-center">{tr.no_students[lang]}</p>
+          ) : (
+            <div className="space-y-6">
+              {(['soon', 'onsite', 'gone'] as Section[]).filter(s => studentCards[s].length > 0).map(s => (
+                <section key={s} className="space-y-2">
+                  <div>
+                    <h2 className={`text-sm font-bold uppercase tracking-wide ${s === 'soon' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-600 dark:text-gray-400'}`}>
+                      {s === 'soon' ? `⏰ ${tr.leaving_soon[lang]}` : s === 'onsite' ? `🏖️ ${tr.on_site[lang]}` : `👋 ${tr.gone[lang]}`}
+                    </h2>
+                    {s === 'soon' && <p className="text-xs text-amber-700/80 dark:text-amber-400/80">{tr.check_before[lang]}</p>}
+                  </div>
+                  {studentCards[s].map(card => renderCard(card))}
+                </section>
+              ))}
+            </div>
+          )
+        )}
 
         {tab === 'outlook' && (<>
         <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           🧪 <b>{tr.in_test[lang]}</b> — {tr.test_note[lang]}
         </div>
-        {!outlookLoaded || (intents.length === 0 && stayDates.size === 0 && !team.any) ? (
-          <p className="text-sm text-gray-400 dark:text-gray-400 italic py-6 text-center">{outlookLoaded ? tr.no_outlook_data[lang] : tr.loading[lang]}</p>
+        {!extrasLoaded || (intents.length === 0 && stayDates.size === 0 && !team.any) ? (
+          <p className="text-sm text-gray-400 dark:text-gray-400 italic py-6 text-center">{extrasLoaded ? tr.no_outlook_data[lang] : tr.loading[lang]}</p>
         ) : null}
         {/* Outlook — my upcoming students (read-only) */}
         {(intents.length > 0 || stayDates.size > 0) && (
