@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { stayStatus, countStatuses, STAY_STATUS_TEXT, STAY_STATUSES } from './palmeirasStayStatus'
-import { buildStatement, openSummary, type StatementInput, type StatementStay } from './palmeirasStatement'
+import { buildStatement, openSummary, settlableLines, netOfLines, type StatementInput, type StatementStay } from './palmeirasStatement'
+import { settledByRef } from '../components/accounting/palmeirasUtils'
 
 const TODAY = '2026-12-04'
 const stay = (o: Partial<StatementStay>): StatementStay => ({
@@ -77,5 +78,45 @@ describe('openSummary — open since when, and how much', () => {
     expect(o.since).toBeNull()
     expect(o.unmatched.byThemMzn).toBe(1400)
     expect(o.unmatched.byUs).toBe(0)
+  })
+})
+
+describe('« X réglé le Y » — lines tied to a settlement', () => {
+  const input: StatementInput = {
+    ...empty,
+    stays: [
+      stay({ check_in: '2026-10-02', check_out: '2026-10-04', palmeiras_price_mzn: 4000, ref: 'stay:a:b' }),                                // BKC owes 6 800
+      stay({ booking_number: 2, check_in: '2026-10-10', check_out: '2026-10-12', paid_direct: true, price_per_night: 60, cost_per_night: null,
+             palmeiras_price_mzn: 4000, ref: 'stay:c:d', settled_on: '2026-11-01' }),                                                         // settled
+    ],
+    rents: [{ month: '2026-10', amount: 140, amount_mzn: 10000, ref: 'rent:2026-10' }],
+    card_payments: [{ booking_number: 3, guest: 'X', date: '2026-10-20', amount: 50, amount_mzn: 3500, ref: 'card:e' }],
+  }
+  it('every line due with an id can be ticked; the settled date travels on each kind', () => {
+    const st = buildStatement({ ...input, card_payments: [{ ...input.card_payments[0], settled_on: '2026-11-02' }] }, TODAY)
+    const lines = settlableLines(st)
+    expect(lines.map(l => l.ref)).toEqual(['stay:a:b', 'stay:c:d', 'rent:2026-10', 'card:e'].sort((a, b) =>
+      lines.find(l => l.ref === a)!.date.localeCompare(lines.find(l => l.ref === b)!.date)))
+    expect(lines.find(l => l.ref === 'card:e')!.settledOn).toBe('2026-11-02')
+    expect(lines.find(l => l.ref === 'stay:a:b')!.settledOn).toBeNull()
+  })
+  it('the net of the ticked lines, both ways, in whole meticals', () => {
+    const st = buildStatement(input, TODAY)
+    const pick = (...refs: string[]) => settlableLines(st).filter(l => refs.includes(l.ref!))
+    expect(netOfLines(pick('stay:a:b', 'rent:2026-10'))).toMatchObject({ toUsMzn: 0, toPalmeirasMzn: 16800, netMzn: -16800 })
+    expect(netOfLines(pick('stay:a:b', 'card:e'))).toMatchObject({ toUsMzn: 3500, toPalmeirasMzn: 6800, netMzn: -3300 })
+    expect(netOfLines([])).toMatchObject({ netMzn: 0, net: 0 })
+  })
+  it('a rent ticked by a payment is settled without rent_month', () => {
+    const st = buildStatement({ ...input, rents: [{ ...input.rents[0], settled_on: '2026-10-20' }] }, TODAY)
+    expect(st.months.flatMap(m => m.lines).find(l => l.kind === 'rent')!.settledOn).toBe('2026-10-20')
+  })
+  it('a payment tied to lines is not « unmatched »', () => {
+    const st = buildStatement({ ...input, settlements: [{ date: '2026-11-01', direction: 'palmeiras_to_us', amount: 17, amount_mzn: 1200, method: 'cash', lines: 1 }] }, TODAY)
+    expect(openSummary(st, TODAY).unmatched.byThem).toBe(0)
+  })
+  it('settledByRef: line → date of its payment', () => {
+    const m = settledByRef([{ id: 's1', date: '2026-11-01' }], [{ settlement_id: 's1', line_ref: 'rent:2026-10' }, { settlement_id: 'gone', line_ref: 'card:x' }])
+    expect([...m]).toEqual([['rent:2026-10', '2026-11-01']])
   })
 })

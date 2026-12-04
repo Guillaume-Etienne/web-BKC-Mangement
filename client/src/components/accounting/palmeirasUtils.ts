@@ -1,5 +1,5 @@
 import type { SharedAccountingData } from './types'
-import type { Booking, PalmeirasRent, PalmeirasReversal, PalmeirasEntry, PalmeirasSettlement } from '../../types/database'
+import type { Booking, PalmeirasRent, PalmeirasReversal, PalmeirasEntry, PalmeirasSettlement, PalmeirasSettlementItem } from '../../types/database'
 import { stayStatus, type StayStatus } from '../../utils/palmeirasStayStatus'
 import { todayISO } from '../../utils/dates'
 import { countNights, isRoomPaidToOwner, computeBookingTotal, computeBookingDiscounts, computeBookingPaid } from './utils'
@@ -145,6 +145,7 @@ function bungalowStays(data: SharedAccountingData): { stay: StatementStay; sell:
         price_per_night: direct ? price : null,
         cost_per_night:  direct ? null : bungalowCostPerNight(acc, booking.check_in, data.eurMznRates, data.eurMznRate),
         palmeiras_price_mzn: acc.palmeiras_price_mzn ?? null,
+        ref: stayRefId(br.booking_id, br.room_id),
       },
     })
   }
@@ -171,26 +172,32 @@ export function stayInternalsFromData(data: SharedAccountingData): StayInternals
 export function statementInputFromData(
   data: SharedAccountingData,
   settlements: PalmeirasSettlement[],
+  items: PalmeirasSettlementItem[] = [],
 ): StatementInput {
+  // « X réglé le Y »: each line knows the date of the settlement that covers it.
+  const settled = settledByRef(settlements, items)
+  const on = (ref: string) => ({ ref, settled_on: settled.get(ref) ?? null })
   // The same euros from the meticals as the share page (withMznAmounts on both).
   return withMznAmounts({
     eur_mzn_rate: data.eurMznRate,
     eur_mzn_rates: data.eurMznRates.map(r => ({ valid_from: r.valid_from, rate: r.rate })),
     bungalows: data.accommodations.filter(a => a.type === 'bungalow').map(b => b.name),
-    stays: bungalowStays(data).map(s => s.stay),
-    rents: data.palmeirasRents.map(r => ({ month: r.month, amount: r.amount, amount_mzn: r.amount_mzn ?? null })),
+    stays: bungalowStays(data).map(s => ({ ...s.stay, settled_on: settled.get(s.stay.ref!) ?? null })),
+    rents: data.palmeirasRents.map(r => ({ month: r.month, amount: r.amount, amount_mzn: r.amount_mzn ?? null, ...on(`rent:${r.month}`) })),
     adjustments: data.palmeirasReversals.map(r => ({
       month: r.month, gross_amount: r.gross_amount, percent: r.percent, net_amount: r.net_amount,
       gross_amount_mzn: r.gross_amount_mzn ?? null, net_amount_mzn: r.net_amount_mzn ?? null,
+      ...on(`adj:${r.month}`),
     })),
-    entries: data.palmeirasEntries.map(e => ({ month: e.month, date: e.date ?? null, type: e.type, description: e.description, amount: e.amount, amount_mzn: e.amount_mzn ?? null })),
+    entries: data.palmeirasEntries.map(e => ({ month: e.month, date: e.date ?? null, type: e.type, description: e.description, amount: e.amount, amount_mzn: e.amount_mzn ?? null, ...on(`entry:${e.id}`) })),
     card_payments: data.payments
       .filter(p => p.method === 'card_palmeiras' && !p.is_discount)
       .map(p => {
         const { booking, guest } = guestOf(data, p.booking_id)
-        return { booking_number: booking?.booking_number ?? null, guest, date: p.date, amount: p.amount, amount_mzn: p.amount_mzn ?? null }
+        return { booking_number: booking?.booking_number ?? null, guest, date: p.date, amount: p.amount, amount_mzn: p.amount_mzn ?? null, ...on(`card:${p.id}`) }
       }),
-    settlements: settlements.map(s => ({ id: s.id, date: s.date, direction: s.direction, amount: s.amount, amount_mzn: s.amount_mzn ?? null, method: s.method, rent_month: s.rent_month ?? null })),
+    settlements: settlements.map(s => ({ id: s.id, date: s.date, direction: s.direction, amount: s.amount, amount_mzn: s.amount_mzn ?? null, method: s.method, rent_month: s.rent_month ?? null,
+      lines: items.filter(i => i.settlement_id === s.id).length })),
   })
 }
 
@@ -248,4 +255,18 @@ export function guestUnpaid(booking: Booking, data: SharedAccountingData, today:
   if (booking.check_in > today) return false
   const due = computeBookingTotal(booking, data) - computeBookingDiscounts(booking.id, data.payments) - computeBookingPaid(booking.id, data.payments)
   return due > 0.5
+}
+
+/** The stable id of a bungalow stay line — what a settlement ticks. */
+export const stayRefId = (bookingId: string, roomId: string) => `stay:${bookingId}:${roomId}`
+
+/** line_ref → date of the settlement that covers it. */
+export function settledByRef(settlements: Pick<PalmeirasSettlement, 'id' | 'date'>[], items: Pick<PalmeirasSettlementItem, 'settlement_id' | 'line_ref'>[]): Map<string, string> {
+  const dateOf = new Map(settlements.map(s => [s.id, s.date]))
+  const out = new Map<string, string>()
+  for (const i of items) {
+    const d = dateOf.get(i.settlement_id)
+    if (d) out.set(i.line_ref, d)
+  }
+  return out
 }

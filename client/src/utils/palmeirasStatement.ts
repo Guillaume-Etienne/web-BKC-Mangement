@@ -52,7 +52,14 @@ export interface StatementStay {
   /** The date of the settlement that covers this stay (2026-12: « X réglé le Y »).
    *  Absent/null: still open between us. */
   settled_on?: string | null
+  /** Admin only: the line's stable id, `stay:<booking_id>:<room_id>` — what a
+   *  settlement ticks. Never sent to the Palmeiras (the RPC has no ids). */
+  ref?: string
 }
+
+/** Admin only, on every line kind: the stable id a settlement ticks, and the
+ *  date of the settlement that covers it (the RPC gives the date alone). */
+type Settles = { ref?: string; settled_on?: string | null }
 
 export interface StatementInput {
   /** The latest rate: what the balance converts at. */
@@ -64,15 +71,16 @@ export interface StatementInput {
    *  (2026-10-30c; absent from an older RPC → taken from the stays). */
   bungalows?: string[]
   stays: StatementStay[]
-  rents: { month: string; amount: number; amount_mzn: number | null }[]
+  rents: ({ month: string; amount: number; amount_mzn: number | null } & Settles)[]
   /** `*_mzn` (2026-11-08): the month's actual commission in meticals — what counts. */
-  adjustments: { month: string; gross_amount: number; percent: number; net_amount: number; gross_amount_mzn?: number | null; net_amount_mzn?: number | null }[]
+  adjustments: ({ month: string; gross_amount: number; percent: number; net_amount: number; gross_amount_mzn?: number | null; net_amount_mzn?: number | null } & Settles)[]
   /** `date` since 2026-10-30d (a free line can happen any day); older rows → the 1st of `month`. */
-  entries: { month: string; date?: string | null; type: 'income' | 'expense'; description: string; amount: number; amount_mzn?: number | null }[]
+  entries: ({ month: string; date?: string | null; type: 'income' | 'expense'; description: string; amount: number; amount_mzn?: number | null } & Settles)[]
   /** `amount_mzn` (2026-11-08): what the Palmeiras terminal charged. */
-  card_payments: { booking_number: number | null; guest: string; date: string; amount: number; amount_mzn?: number | null }[]
+  card_payments: ({ booking_number: number | null; guest: string; date: string; amount: number; amount_mzn?: number | null } & Settles)[]
   /** `rent_month` (2026-10-30e): the rent period this payment settles. `amount_mzn` (2026-11-08): what was paid. */
-  settlements: { id?: string; date: string; direction: 'us_to_palmeiras' | 'palmeiras_to_us'; amount: number; amount_mzn?: number | null; method: string | null; rent_month?: string | null }[]
+  /** `lines` (2026-12-04c): how many lines this payment settles; 0 = not tied to lines. */
+  settlements: { id?: string; date: string; direction: 'us_to_palmeiras' | 'palmeiras_to_us'; amount: number; amount_mzn?: number | null; method: string | null; rent_month?: string | null; lines?: number }[]
 }
 
 export type LineKind = 'stay_ours' | 'stay_direct' | 'adjustment' | 'rent' | 'card' | 'entry'
@@ -93,8 +101,10 @@ export interface StatementLine {
   rate?: number | null
   /** A stay line: where it stands with the Palmeiras (colour, legend). */
   status?: StayStatus
-  /** The date this line was settled between us, when it is (stay or rent). */
+  /** The date this line was settled between us, when it is. */
   settledOn?: string | null
+  /** Admin only: the stable id a settlement ticks (see StatementStay.ref). */
+  ref?: string
 }
 
 export interface StatementMonth {
@@ -285,7 +295,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtMznExact(price)} = ${fmtMznExact(mzn.gross)}`
           : `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtEurCents(s.price_per_night ?? 0)} = ${fmtEurCents(gross)}${mznNote(gross, s.check_in)}`,
         toUs, toPalmeiras: 0, mzn: mzn?.toUs ?? null,
-        status: stayStatus(s, today), settledOn: s.settled_on ?? null,
+        status: stayStatus(s, today), settledOn: s.settled_on ?? null, ref: s.ref,
       })
     } else {
       lines.push({
@@ -295,7 +305,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · ${nightsText(nights)} × ${fmtMznExact(price)} − ${PALMEIRAS_COMMISSION_PCT}% = ${fmtMznExact(mzn.toPalmeiras)}`
           : `${period} · ${nightsText(nights)} × ${fmtEurCents(s.cost_per_night ?? 0)}${mznNote(s.cost_per_night ?? 0, s.check_in)}`,
         toUs: 0, toPalmeiras, mzn: mzn?.toPalmeiras ?? null,
-        status: stayStatus(s, today), settledOn: s.settled_on ?? null,
+        status: stayStatus(s, today), settledOn: s.settled_on ?? null, ref: s.ref,
       })
     }
   })
@@ -318,6 +328,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
         title: 'Commission adjustment',
         detail: `Actual commission for the month: ${a.percent}% of ${fmtMznExact(a.gross_amount_mzn ?? 0)} = ${fmtMznExact(netMzn)}`,
         toUs: diffMzn > 0 ? eur : 0, toPalmeiras: diffMzn < 0 ? eur : 0, mzn: Math.abs(diffMzn),
+        settledOn: a.settled_on ?? null, ref: a.ref,
       })
       continue
     }
@@ -328,6 +339,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       title: 'Commission adjustment (exchange rate)',
       detail: `Actual commission for the month: ${a.percent}% of ${fmtEurCents(a.gross_amount)} = ${fmtEurCents(a.net_amount)}`,
       toUs: diff > 0 ? diff : 0, toPalmeiras: diff < 0 ? -diff : 0,
+      settledOn: a.settled_on ?? null, ref: a.ref,
     })
   }
 
@@ -338,7 +350,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       title: `House rent ${fmtDate(p.start)} → ${fmtDate(p.end)}`,
       detail: r.amount_mzn ? fmtMznExact(r.amount_mzn) : '',
       toUs: 0, toPalmeiras: r2(r.amount), mzn: r.amount_mzn ?? null,
-      settledOn: rentPayment(input, r.month)?.date ?? null,
+      settledOn: r.settled_on ?? rentPayment(input, r.month)?.date ?? null, ref: r.ref,
     })
   }
 
@@ -348,6 +360,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       title: `Card payment on the Palmeiras terminal — ${stayRef({ booking_number: p.booking_number ?? 0, guest: p.guest })}`,
       detail: `${fmtDate(p.date)} · collected for BKC`,
       toUs: r2(p.amount), toPalmeiras: 0, mzn: p.amount_mzn ?? null,
+      settledOn: p.settled_on ?? null, ref: p.ref,
     })
   })
 
@@ -358,6 +371,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       toUs: e.type === 'income' ? r2(e.amount) : 0,
       toPalmeiras: e.type === 'expense' ? r2(e.amount) : 0,
       mzn: e.amount_mzn ?? null,
+      settledOn: e.settled_on ?? null, ref: e.ref,
     })
   })
 
@@ -465,9 +479,9 @@ export function openSummary(st: Statement, today: string = todayISO()): OpenSumm
   const since = open.length ? open.map(l => l.date).sort()[0] : null
   const sum = (k: 'toUs' | 'toPalmeiras') => r2(months.reduce((t, m) => t + m[k], 0))
   const sumMzn = (k: 'toUsMzn' | 'toPalmeirasMzn') => months.reduce<number | null>((t, m) => add(t, m[k]), 0)
-  // A payment tied to a rent period settles that rent; any other one is not
-  // tied to lines yet.
-  const loose = st.settlements.filter(x => !x.rent_month)
+  // A payment tied to lines (or, the old way, to a rent period) settles them;
+  // any other one is not tied to lines yet.
+  const loose = st.settlements.filter(x => !x.rent_month && !x.lines)
   const looseSum = (dir: 'us_to_palmeiras' | 'palmeiras_to_us') => r2(loose.filter(x => x.direction === dir).reduce((t, x) => t + x.amount, 0))
   const looseMzn = (dir: 'us_to_palmeiras' | 'palmeiras_to_us') => loose.filter(x => x.direction === dir)
     .reduce<number | null>((t, x) => add(t, rowMzn({ toUs: x.amount, toPalmeiras: 0, mzn: x.mzn, rate: x.rate })), 0)
@@ -556,10 +570,12 @@ export function buildLedger(st: Statement): { months: LedgerMonth[]; upcoming: L
     ...st.settlements.map(s => ({
       key: s.key, date: s.date, kind: 'settlement' as const, provisional: false, balance: null,
       settlementId: s.id, mzn: s.mzn ?? null, rate: s.rate ?? null,
-      title: s.rent_month
+      title: !s.amount && s.lines
+        ? 'Offset — the settled lines cancel out'
+        : s.rent_month
         ? `House rent paid (${fmtDate(rentPeriod(s.rent_month).start)} → ${fmtDate(rentPeriod(s.rent_month).end)})`
         : s.direction === 'us_to_palmeiras' ? 'Payment BKC → the Palmeiras' : 'Payment the Palmeiras → BKC',
-      detail: s.method ?? '',
+      detail: [s.method, s.lines ? `settles ${s.lines} line${s.lines > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '),
       toUs: s.direction === 'palmeiras_to_us' ? -s.amount : 0,
       toPalmeiras: s.direction === 'us_to_palmeiras' ? -s.amount : 0,
     })),
@@ -670,5 +686,46 @@ export function summarizeInternals(rows: (StayInternal | null | undefined)[]): I
     byBungalow: Object.entries(totals)
       .map(([bungalow, m]) => ({ bungalow, margin: m }))
       .sort((a, b) => a.bungalow.localeCompare(b.bungalow, 'en', { numeric: true })),
+  }
+}
+
+// ── « X réglé le Y » (2026-12-04c) ───────────────────────────────────────────
+
+/** The lines a settlement can tick: every line due that weighs something and
+ *  has a stable id, plus the rents of periods to come (a rent may be paid ahead).
+ *  Settled ones included — the caller keeps the open ones and its own. */
+export function settlableLines(st: Statement): StatementLine[] {
+  return [...st.months.flatMap(m => m.lines), ...st.upcoming.filter(l => l.kind === 'rent')]
+    .filter(l => l.ref && (l.toUs || l.toPalmeiras))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
+}
+
+export interface LinesNet {
+  toUs: number; toPalmeiras: number
+  /** Whole meticals; null when a line has no rate. */
+  toUsMzn: number | null; toPalmeirasMzn: number | null
+  /** > 0: the Palmeiras owes BKC on these lines. */
+  netMzn: number | null
+  net: number
+}
+
+/** What a set of lines weighs, both ways and net — the amount a settlement of
+ *  exactly those lines should carry (0: they cancel out, a compensation). */
+export function netOfLines(lines: Pick<StatementLine, 'toUs' | 'toPalmeiras' | 'mzn' | 'rate'>[]): LinesNet {
+  let toUs = 0, toPalmeiras = 0
+  let toUsMzn: number | null = 0, toPalmeirasMzn: number | null = 0
+  for (const l of lines) {
+    toUs += l.toUs; toPalmeiras += l.toPalmeiras
+    const m = rowMzn(l)
+    if (m === null) { if (l.toUs) toUsMzn = null; else toPalmeirasMzn = null; continue }
+    if (l.toUs && toUsMzn !== null) toUsMzn += m
+    if (l.toPalmeiras && toPalmeirasMzn !== null) toPalmeirasMzn += m
+  }
+  toUsMzn = toUsMzn === null ? null : Math.round(toUsMzn)
+  toPalmeirasMzn = toPalmeirasMzn === null ? null : Math.round(toPalmeirasMzn)
+  return {
+    toUs: r2(toUs), toPalmeiras: r2(toPalmeiras), toUsMzn, toPalmeirasMzn,
+    netMzn: toUsMzn !== null && toPalmeirasMzn !== null ? toUsMzn - toPalmeirasMzn : null,
+    net: r2(toUs - toPalmeiras),
   }
 }

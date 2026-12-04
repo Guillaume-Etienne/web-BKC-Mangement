@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { SharedAccountingData, AccountingHandlers } from './types'
 import HouseRentalForm from './HouseRentalForm'
-import { bungalowStayStatus, guestUnpaid } from './palmeirasUtils'
+import { bungalowStayStatus, guestUnpaid, stayRefId } from './palmeirasUtils'
+import { usePalmeirasSettlements } from '../../hooks/usePalmeirasSettlements'
 import PalmeirasLegend from '../palmeiras/PalmeirasLegend'
 import {
   STAY_STATUSES, STAY_STATUS_CLS, STAY_STATUS_EMOJI, STAY_STATUS_TEXT, countStatuses, type StayStatus,
@@ -39,6 +40,7 @@ export default function HousesTab({ data, handlers }: Props) {
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
+  const { settled } = usePalmeirasSettlements()
   const [addingFor,       setAddingFor]       = useState<string | null>(null)
   const [editingRentalId, setEditingRentalId] = useState<string | null>(null)
 
@@ -119,7 +121,7 @@ export default function HousesTab({ data, handlers }: Props) {
         bookingLines.push({
           bookingId:  booking.id,
           bookingNumber: booking.booking_number,
-          status:     bungalowStayStatus(data, booking, br.room_id),
+          status:     bungalowStayStatus(data, booking, br.room_id, undefined, settled.get(stayRefId(booking.id, br.room_id)) ?? null),
           unpaid:     guestUnpaid(booking, data),
           provisional: booking.status === 'provisional',
           clientName: client ? `${client.first_name} ${client.last_name}` : `#${booking.booking_number}`,
@@ -138,7 +140,7 @@ export default function HousesTab({ data, handlers }: Props) {
       const counts = countStatuses(bookingLines.map(l => l.status))
       return { bung, costRate, bookingLines, totalRevenue, totalCost, totalMargin, counts }
     })
-  }, [bungalows, rooms, bookingRooms, bookings, bookingRoomPrices, period, currentSeason, data])
+  }, [bungalows, rooms, bookingRooms, bookings, bookingRoomPrices, period, currentSeason, data, settled])
 
   const grandHouseRent    = houseStats.reduce((s, h) => s + h.totalRentalCost, 0)
   const grandHouseRevenue = houseStats.reduce((s, h) => s + h.totalRevenue, 0)

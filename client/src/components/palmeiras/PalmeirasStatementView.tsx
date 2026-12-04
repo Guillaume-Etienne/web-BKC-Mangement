@@ -124,8 +124,9 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
                 <li key={s.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
                   <span className="text-gray-600 dark:text-gray-400 tabular-nums">{fmtDate(s.date)}</span>
                   <span className="flex-1 min-w-[10rem] text-gray-800 dark:text-gray-200">
-                    {s.direction === 'us_to_palmeiras' ? 'BKC → the Palmeiras' : 'The Palmeiras → BKC'}
+                    {!s.amount && s.lines ? 'Offset — the lines cancel out' : s.direction === 'us_to_palmeiras' ? 'BKC → the Palmeiras' : 'The Palmeiras → BKC'}
                     {s.method && <span className="text-gray-500 dark:text-gray-400"> · {s.method}</span>}
+                    {!!s.lines && <span className="text-emerald-700 dark:text-emerald-400"> · ✓ settles {s.lines} line{s.lines > 1 ? 's' : ''}</span>}
                   </span>
                   <span className="font-semibold tabular-nums text-gray-800 dark:text-gray-200 text-right">
                     {(() => {

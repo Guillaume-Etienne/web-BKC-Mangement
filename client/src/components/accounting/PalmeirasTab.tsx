@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo, useCallback, useEffect } from 'react'
 import type { SharedAccountingData, AccountingHandlers } from './types'
 import type { PalmeirasRent, PalmeirasReversal, PalmeirasEntry, PalmeirasSettlement, SharedLink } from '../../types/database'
 import { fmtEur, fmtMonth } from './utils'
@@ -7,7 +7,8 @@ import { thisMonthISO, todayISO, addDaysISO, fmtDate } from '../../utils/dates'
 import { supabase } from '../../lib/supabase'
 import { useTable } from '../../hooks/useSupabase'
 import { rateOn } from '../../utils/exchangeRates'
-import { buildStatement, rentPeriod, monthEnd, stayAmounts, fmtMznExact, PALMEIRAS_COMMISSION_PCT } from '../../utils/palmeirasStatement'
+import { buildStatement, rentPeriod, monthEnd, stayAmounts, fmtMznExact, PALMEIRAS_COMMISSION_PCT, settlableLines, netOfLines, type StatementLine } from '../../utils/palmeirasStatement'
+import { usePalmeirasSettlements } from '../../hooks/usePalmeirasSettlements'
 import PalmeirasStatementView from '../palmeiras/PalmeirasStatementView'
 import PalmeirasExports from '../palmeiras/PalmeirasExports'
 import MonthInput from '../common/MonthInput'
@@ -197,55 +198,126 @@ function EntryForm({ month: initialMonth, type, rateFor, onSave, onCancel }: {
   )
 }
 
-/** A dated payment between us, in meticals (2026-11-08: mostly cash MZN).
- *  Pre-filled to settle the current balance in the right direction, since that
- *  is what a monthly point usually ends with. The euros stored are the
- *  equivalent at the rate of the payment's day. */
-function SettlementForm({ balanceMzn, rentMonth, rentAmountMzn, rateFor, onSave, onCancel }: {
-  /** The MZN balance (> 0: the Palmeiras owes BKC); null without a rate. */
-  balanceMzn: number | null
-  /** Paying one rent period (« Mark paid » on the timeline): amount and
-   *  direction preset, and the payment is linked to the period. */
-  rentMonth?: string; rentAmountMzn?: number | null
+/** A dated payment between us, in meticals, and the lines it settles
+ *  (2026-12-04c, « X réglé le Y »). Tick the lines: the amount follows their
+ *  net, both ways, until it is typed by hand; 0 = the lines cancel out (an
+ *  offset). A line is settled whole or not at all; unticking it, here or by
+ *  deleting the payment, opens it again. The euros stored are the equivalent
+ *  at the rate of the payment's day. */
+function SettlementForm({ lines, initial, initialRefs, rateFor, onSave, onCancel }: {
+  /** Open lines, plus the ones this payment already settles when editing. */
+  lines: StatementLine[]
+  /** Editing a payment: its values. */
+  initial?: PalmeirasSettlement
+  /** Ticked when the form opens (its lines, or the rent of « Mark paid »). */
+  initialRefs: string[]
   rateFor: (date: string) => number
-  onSave: (s: PalmeirasSettlement) => void; onCancel: () => void
+  onSave: (s: PalmeirasSettlement, refs: string[]) => void; onCancel: () => void
 }) {
   const { lang } = useLanguage()
-  const balance = balanceMzn ?? 0
-  const [date,      setDate]      = useState(todayISO())
-  const [direction, setDirection] = useState<PalmeirasSettlement['direction']>(rentMonth ? 'us_to_palmeiras' : balance >= 0 ? 'palmeiras_to_us' : 'us_to_palmeiras')
-  const [amount,    setAmount]    = useState(rentMonth ? String(rentAmountMzn ?? '') : Math.round(balance) ? String(Math.abs(Math.round(balance))) : '')
-  const [method,    setMethod]    = useState('')
-  const [notes,     setNotes]     = useState('')
-  const period = rentMonth ? rentPeriod(rentMonth) : null
+  const [date,      setDate]      = useState(initial?.date ?? todayISO())
+  const [ticked,    setTicked]    = useState<Set<string>>(() => new Set(initialRefs))
+  const [direction, setDirection] = useState<PalmeirasSettlement['direction']>(initial?.direction ?? 'us_to_palmeiras')
+  const [amount,    setAmount]    = useState(initial ? String(initial.amount_mzn ?? '') : '')
+  // The amount follows the ticked lines until it is typed by hand.
+  const [byHand,    setByHand]    = useState(!!initial)
+  const [method,    setMethod]    = useState(initial?.method ?? '')
+  const [notes,     setNotes]     = useState(initial?.notes ?? '')
   const rate = rateFor(date) || 1
-  const mznNum = parseFloat(amount) || 0
+  const net = netOfLines(lines.filter(l => ticked.has(l.ref!)))
+  const followNet = (refs: Set<string>) => {
+    if (byHand) return
+    const n = netOfLines(lines.filter(l => refs.has(l.ref!)))
+    const v = n.netMzn ?? Math.round(n.net * rate)
+    setDirection(v > 0 ? 'palmeiras_to_us' : 'us_to_palmeiras')
+    setAmount(refs.size ? String(Math.abs(v)) : '')
+  }
+  // « Mark paid » opens with the rent ticked: its amount at once.
+  useEffect(() => { if (!initial && initialRefs.length) followNet(new Set(initialRefs)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const toggle = (refs: string[], on: boolean) => {
+    const next = new Set(ticked)
+    refs.forEach(r => on ? next.add(r) : next.delete(r))
+    setTicked(next); followNet(next)
+  }
+  const mznNum = parseFloat(amount)
+  const valid = Number.isFinite(mznNum) && (mznNum > 0 || (mznNum === 0 && ticked.size > 0))
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!mznNum || mznNum <= 0) return
-    onSave({ id: crypto.randomUUID(), date, direction, amount: Math.round(mznNum / rate * 100) / 100, amount_mzn: mznNum,
-      method: method.trim() || null, notes: notes.trim() || null,
-      ...(rentMonth ? { rent_month: rentMonth } : {}) })
+    if (!valid) return
+    onSave({ id: initial?.id ?? crypto.randomUUID(), date, direction, amount: Math.round(mznNum / rate * 100) / 100,
+      amount_mzn: mznNum > 0 ? mznNum : null, method: method.trim() || null, notes: notes.trim() || null,
+      rent_month: initial?.rent_month ?? null }, [...ticked])
   }
+  const mzn = (v: number | null, eur: number) => v !== null ? fmtMznExact(v) : fmtEur(eur)
+  const netV = net.netMzn ?? Math.round(net.net * rate)
   const input = 'w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-teal-400'
   return (
     <form onSubmit={submit} className="m-3 sm:m-4 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 rounded-lg p-3 sm:p-4 space-y-3">
       <p className="text-sm font-semibold text-teal-800 dark:text-teal-300">
-        {period ? `🏠 House rent ${fmtDate(period.start)} → ${fmtDate(period.end)} — payment` : i18n.accounting.palm_settlement_title[lang]}
+        {initial ? i18n.accounting.palm_settle_edit_title[lang] : i18n.accounting.palm_settlement_title[lang]}
       </p>
+
+      {/* The lines it settles */}
+      <div className="rounded-lg border border-teal-200 dark:border-teal-900 bg-white dark:bg-gray-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-gray-100 dark:border-gray-800 text-xs">
+          <span className="font-semibold text-gray-700 dark:text-gray-300">{i18n.accounting.palm_settle_lines[lang]} ({ticked.size}/{lines.length})</span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => toggle(lines.map(l => l.ref!), true)} className="text-teal-700 dark:text-teal-400 hover:underline">{i18n.accounting.palm_settle_tick_all[lang]}</button>
+            <button type="button" onClick={() => toggle(lines.map(l => l.ref!), false)} className="text-gray-500 hover:underline">{i18n.accounting.palm_settle_tick_none[lang]}</button>
+          </span>
+        </div>
+        {lines.length === 0 ? (
+          <p className="px-3 py-3 text-sm text-gray-400 italic">{i18n.accounting.palm_settle_no_open[lang]}</p>
+        ) : (
+          <ul className="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+            {lines.map(l => {
+              const m = netOfLines([l])
+              const st = l.status
+              return (
+                <li key={l.ref}>
+                  <label className="flex items-start gap-2 px-3 py-1.5 text-sm cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                    <input type="checkbox" checked={ticked.has(l.ref!)} onChange={e => toggle([l.ref!], e.target.checked)} className="mt-1 accent-teal-600" />
+                    <span className="text-gray-500 dark:text-gray-400 tabular-nums w-20 shrink-0">{fmtDate(l.date)}</span>
+                    <span className="flex-1 min-w-0">
+                      {st && <span className={`mr-1.5 px-1.5 py-0.5 rounded text-[11px] ${STAY_STATUS_CLS[st].pill}`}>{STAY_STATUS_TEXT[lang].short[st]}</span>}
+                      <span className="text-gray-800 dark:text-gray-200">{l.title}</span>
+                    </span>
+                    <span className={`shrink-0 tabular-nums font-medium ${l.toUs ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                      {l.toUs ? `→ BKC ${mzn(m.toUsMzn, m.toUs)}` : `→ Palmeiras ${mzn(m.toPalmeirasMzn, m.toPalmeiras)}`}
+                    </span>
+                  </label>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {ticked.size > 0 && (
+          <p className="px-3 py-2 border-t border-gray-100 dark:border-gray-800 text-xs text-gray-700 dark:text-gray-300">
+            <span className="text-emerald-700 dark:text-emerald-400">→ BKC {mzn(net.toUsMzn, net.toUs)}</span>
+            {' · '}<span className="text-amber-700 dark:text-amber-400">→ Palmeiras {mzn(net.toPalmeirasMzn, net.toPalmeiras)}</span>
+            {' · '}<span className="font-semibold">{netV === 0 ? i18n.accounting.palm_settle_offset[lang]
+              : `${netV > 0 ? i18n.accounting.palm_settle_them[lang] : i18n.accounting.palm_settle_us[lang]} ${fmtMznExact(Math.abs(netV))}`}</span>
+          </p>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <input type="date" value={date} onChange={e => setDate(e.target.value)} className={input} required />
-        <select value={direction} onChange={e => setDirection(e.target.value as PalmeirasSettlement['direction'])} className={input}>
+        <select value={direction} onChange={e => { setByHand(true); setDirection(e.target.value as PalmeirasSettlement['direction']) }} className={input}>
           <option value="palmeiras_to_us">{i18n.accounting.palm_settle_them[lang]}</option>
           <option value="us_to_palmeiras">{i18n.accounting.palm_settle_us[lang]}</option>
         </select>
         <div>
-          <input type="number" min="0" step="1" value={amount} onChange={e => setAmount(e.target.value)} placeholder="MZN" className={input} required />
-          {mznNum > 0 && (
-            <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
-              {i18n.accounting.palm_mzn_rate_hint[lang].replace('{eur}', fmtEur(mznNum / rate)).replace('{date}', fmtDate(date)).replace('{rate}', String(rate))}
-            </p>
-          )}
+          <input type="number" min="0" step="1" value={amount} onChange={e => { setByHand(true); setAmount(e.target.value) }} placeholder="MZN" className={input} required />
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+            {mznNum > 0
+              ? i18n.accounting.palm_mzn_rate_hint[lang].replace('{eur}', fmtEur(mznNum / rate)).replace('{date}', fmtDate(date)).replace('{rate}', String(rate))
+              : mznNum === 0 && ticked.size > 0 ? i18n.accounting.palm_settle_offset_hint[lang] : ''}
+            {byHand && ticked.size > 0 && Math.abs(netV) !== mznNum && (
+              <button type="button" onClick={() => { setByHand(false); setDirection(netV > 0 ? 'palmeiras_to_us' : 'us_to_palmeiras'); setAmount(String(Math.abs(netV))) }}
+                className="ml-1 text-teal-700 dark:text-teal-400 hover:underline">{i18n.accounting.palm_settle_use_net[lang]} ({fmtMznExact(Math.abs(netV))})</button>
+            )}
+          </p>
         </div>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -254,7 +326,7 @@ function SettlementForm({ balanceMzn, rentMonth, rentAmountMzn, rateFor, onSave,
       </div>
       <div className="flex gap-2">
         <button type="button" onClick={onCancel} className="flex-1 px-3 py-1.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800">{i18n.common.btn_cancel[lang]}</button>
-        <button type="submit" className="flex-1 px-3 py-1.5 bg-teal-600 text-white rounded text-sm font-semibold hover:bg-teal-700">{i18n.common.btn_save[lang]}</button>
+        <button type="submit" disabled={!valid} className="flex-1 px-3 py-1.5 bg-teal-600 text-white rounded text-sm font-semibold hover:bg-teal-700 disabled:opacity-50">{i18n.common.btn_save[lang]}</button>
       </div>
     </form>
   )
@@ -276,16 +348,21 @@ export default function PalmeirasTab({ data, handlers }: Props) {
 
   // ── Statement (what the Palmeiras sees) vs internal result ────────────────
   const [view, setView] = useState<'statement' | 'internal' | 'exports'>('statement')
-  const { data: settlements, refresh: refreshSettlements } =
-    useTable<PalmeirasSettlement>('palmeiras_settlements', { order: 'date', ascending: false })
+  const { settlements, items: settlementItems, refresh: refreshSettlements } = usePalmeirasSettlements()
   const { data: sharedLinks, refresh: refreshLinks } = useTable<SharedLink>('shared_links')
   const [addingSettlement, setAddingSettlement] = useState(false)
   // Set by « Mark paid » on a rent bar: the payment form opens on that period.
   const [payingRent, setPayingRent] = useState<{ month: string; amount: number; amountMzn: number | null } | null>(null)
+  // ✏ on a payment: the same form, its lines ticked (untick = the line opens again).
+  const [editingSettlement, setEditingSettlement] = useState<PalmeirasSettlement | null>(null)
   const [copied, setCopied] = useState(false)
 
-  const statementInput = useMemo(() => statementInputFromData(data, settlements), [data, settlements])
+  const statementInput = useMemo(() => statementInputFromData(data, settlements, settlementItems), [data, settlements, settlementItems])
   const statement = useMemo(() => buildStatement(statementInput), [statementInput])
+  // The lines the open form may tick: the open ones, and those of the payment edited.
+  const editedRefs = useMemo(() => new Set(editingSettlement
+    ? settlementItems.filter(i => i.settlement_id === editingSettlement.id).map(i => i.line_ref) : []), [editingSettlement, settlementItems])
+  const formLines = useMemo(() => settlableLines(statement).filter(l => !l.settledOn || editedRefs.has(l.ref!)), [statement, editedRefs])
   const rateFor = useCallback((date: string) => rateOn(data.eurMznRates, date, data.eurMznRate), [data.eurMznRates, data.eurMznRate])
   // Our selling price and margin: admin only, handed over beside the statement.
   const stayInternals = useMemo(() => stayInternalsFromData(data), [data])
@@ -305,12 +382,31 @@ export default function PalmeirasTab({ data, handlers }: Props) {
     navigator.clipboard.writeText(shareUrl)
     setCopied(true); setTimeout(() => setCopied(false), 1500)
   }
-  async function addSettlement(s: PalmeirasSettlement) {
-    const { error } = await supabase.from('palmeiras_settlements').insert([s])
-    if (reportDb('record the payment', error)) { setAddingSettlement(false); setPayingRent(null); refreshSettlements() }
+  const closeSettlementForm = () => { setAddingSettlement(false); setPayingRent(null); setEditingSettlement(null) }
+  // One handler, in order: the payment first, then its lines (they point to it).
+  async function saveSettlement(s: PalmeirasSettlement, refs: string[]) {
+    const editing = !!editingSettlement
+    const { error } = editing
+      ? await supabase.from('palmeiras_settlements').update({ date: s.date, direction: s.direction, amount: s.amount, amount_mzn: s.amount_mzn, method: s.method, notes: s.notes }).eq('id', s.id)
+      : await supabase.from('palmeiras_settlements').insert([{ id: s.id, date: s.date, direction: s.direction, amount: s.amount, amount_mzn: s.amount_mzn, method: s.method, notes: s.notes }])
+    if (!reportDb('record the payment', error)) return
+    const before = editing ? editedRefs : new Set<string>()
+    const drop = [...before].filter(r => !refs.includes(r))
+    const add = refs.filter(r => !before.has(r))
+    if (drop.length) {
+      const { error: e } = await supabase.from('palmeiras_settlement_items').delete().eq('settlement_id', s.id).in('line_ref', drop)
+      if (!reportDb('reopen the unticked lines', e)) { refreshSettlements(); return }
+    }
+    if (add.length) {
+      const { error: e } = await supabase.from('palmeiras_settlement_items').insert(add.map(line_ref => ({ settlement_id: s.id, line_ref })))
+      if (e && !editing) await supabase.from('palmeiras_settlements').delete().eq('id', s.id) // nothing half-saved
+      if (!reportDb('tie the lines to the payment', e)) { refreshSettlements(); return }
+    }
+    closeSettlementForm(); refreshSettlements()
   }
   async function deleteSettlement(id: string) {
-    if (!await askConfirm(i18n.accounting.confirm_delete_line[lang])) return
+    const n = settlementItems.filter(i => i.settlement_id === id).length
+    if (!await askConfirm(n ? i18n.accounting.palm_settle_delete_confirm[lang].replace('{n}', String(n)) : i18n.accounting.confirm_delete_line[lang])) return
     const { error } = await supabase.from('palmeiras_settlements').delete().eq('id', id)
     if (reportDb('delete the payment', error)) refreshSettlements()
   }
@@ -330,7 +426,7 @@ export default function PalmeirasTab({ data, handlers }: Props) {
   const closeAll = () => {
     setShowAddRent(false); setShowAddReversal(false)
     setEditingRent(null);  setEditingReversal(null)
-    setAddingSettlement(false); setPayingRent(null)
+    setAddingSettlement(false); setPayingRent(null); setEditingSettlement(null)
   }
 
   // ── Auto-computed bungalow margin from bookings ──────────────────────────
@@ -556,16 +652,22 @@ export default function PalmeirasTab({ data, handlers }: Props) {
             id: crypto.randomUUID(), month, notes: null, amount_mzn: DEFAULT_RENT_MZN,
             amount: Math.round(DEFAULT_RENT_MZN / (rateFor(rentPeriod(month).start) || 1) * 100) / 100,
           })}
-          onPayRent={(month, amount, amountMzn) => { closeAll(); setPayingRent({ month, amount, amountMzn }); setAddingSettlement(true) }}
+          // « Mark paid » = a payment with that rent ticked (2026-12-04c)
+          onPayRent={(month, amount, amountMzn) => { closeAll(); setEditingSettlement(null); setPayingRent({ month, amount, amountMzn }); setAddingSettlement(true) }}
           settlementControls={addingSettlement && (
-            // keyed so « Mark paid » on another period starts a fresh form
-            <SettlementForm key={payingRent?.month ?? 'free'} balanceMzn={statement.balanceMzn} rateFor={rateFor}
-              rentMonth={payingRent?.month} rentAmountMzn={payingRent ? payingRent.amountMzn ?? Math.round(payingRent.amount * (rateFor(rentPeriod(payingRent.month).start) || 0)) : null}
-              onSave={addSettlement} onCancel={() => { setAddingSettlement(false); setPayingRent(null) }} />
+            // keyed so another « Mark paid » or ✏ starts a fresh form
+            <SettlementForm key={editingSettlement?.id ?? payingRent?.month ?? 'free'} lines={formLines} rateFor={rateFor}
+              initial={editingSettlement ?? undefined}
+              initialRefs={editingSettlement ? [...editedRefs] : payingRent ? [`rent:${payingRent.month}`] : []}
+              onSave={saveSettlement} onCancel={closeSettlementForm} />
           )}
           settlementAction={id => (
-            <button onClick={() => deleteSettlement(id)} aria-label="Delete"
-              className="p-1 text-gray-400 hover:text-red-500 text-lg leading-none">×</button>
+            <span className="flex items-center">
+              <button onClick={() => { const s = settlements.find(x => x.id === id); if (s) { closeAll(); setPayingRent(null); setEditingSettlement(s); setAddingSettlement(true) } }}
+                aria-label="Edit" className="p-1 text-gray-400 hover:text-teal-600 text-sm leading-none">✏️</button>
+              <button onClick={() => deleteSettlement(id)} aria-label="Delete"
+                className="p-1 text-gray-400 hover:text-red-500 text-lg leading-none">×</button>
+            </span>
           )}
         />
       )}

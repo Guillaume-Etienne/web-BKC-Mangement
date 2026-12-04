@@ -25,7 +25,8 @@ import { bookingSplitItems } from './bookingSplit'
 import EditRentalModal from '../planning/EditRentalModal'
 import EditLessonModal from '../planning/EditLessonModal'
 import { askConfirm } from '../../lib/confirm'
-import { bungalowStayStatus } from './palmeirasUtils'
+import { bungalowStayStatus, stayRefId } from './palmeirasUtils'
+import { usePalmeirasSettlements } from '../../hooks/usePalmeirasSettlements'
 import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 
 interface Props {
@@ -474,6 +475,8 @@ interface DetailPanelProps {
 
 function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
   const { lang } = useLanguage()
+  // « Palmeiras: … réglé le … » on a bungalow line (2026-12-04c)
+  const { settled: palmSettled } = usePalmeirasSettlements()
   const [showAddPayment, setShowAddPayment] = useState(false)
   const [showAddDiscount, setShowAddDiscount] = useState(false)
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null)
@@ -627,7 +630,8 @@ function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
                       </div>
                       {isBungalow && (() => {
                         // Where this stay stands with the Palmeiras — the colour of every screen.
-                        const st = bungalowStayStatus(data, b, br.room_id)
+                        const settledOn = palmSettled.get(stayRefId(b.id, br.room_id)) ?? null
+                        const st = bungalowStayStatus(data, b, br.room_id, undefined, settledOn)
                         return (
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-0.5">
                             <label className="flex items-center gap-1.5 cursor-pointer w-fit" title={i18n.accounting.bf_paid_to_owner_hint[lang]}>
@@ -638,7 +642,7 @@ function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
                             </label>
                             <span className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap ${STAY_STATUS_CLS[st].pill}`}
                               title={STAY_STATUS_TEXT[lang].long[st]}>
-                              Palmeiras: {STAY_STATUS_TEXT[lang].short[st]}
+                              Palmeiras: {STAY_STATUS_TEXT[lang].short[st]}{settledOn ? ` ${fmtDate(settledOn)}` : ''}
                             </span>
                           </div>
                         )

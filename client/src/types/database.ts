@@ -1062,6 +1062,14 @@ export interface PalmeirasSettlement {
   rent_month?: string | null
 }
 
+// Palmeiras — one line a settlement settles (2026-12-04c, « X réglé le Y »).
+// line_ref: stay:<booking_id>:<room_id> · rent:<YYYY-MM> · adj:<YYYY-MM> · card:<payment_id> · entry:<entry_id>
+export interface PalmeirasSettlementItem {
+  id: string
+  settlement_id: string
+  line_ref: string
+}
+
 // Palmeiras — monthly % reversal they owe us on direct bookings.
 // Since 2026-10-30 the commission is computed per stay; a row here is the
 // month's actual figure (exchange-rate gaps) and the statement shows the difference.

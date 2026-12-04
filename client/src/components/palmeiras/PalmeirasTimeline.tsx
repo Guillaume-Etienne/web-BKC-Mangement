@@ -264,7 +264,9 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
                 // Paid = a payment recorded against this period (the payment is
                 // what counts in the balance; the bar only says so). A rent
                 // settled within a monthly offset is simply left unmarked.
-                const paid = rent ? rentPayment(input, m) : null
+                // Since 2026-12-04c: a payment that ticked this rent; before, one tied by rent_month.
+                const legacy = rent ? rentPayment(input, m) : null
+                const paid = rent?.settled_on ? { date: rent.settled_on, method: null as string | null } : legacy
                 // The rent is set in meticals; its euros only on request.
                 const rentText = rent
                   ? [rent.amount_mzn ? fmtMznExact(rent.amount_mzn) : null, !rent.amount_mzn || showEur ? fmtEurCents(rent.amount) : null].filter(Boolean).join(' · ')
