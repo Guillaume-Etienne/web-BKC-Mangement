@@ -4,6 +4,19 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🌴 2026-12-04 — Maisons + bungalows + compte Palmeiras « clair pour tout le monde » (décisions gui 03-04/12, RIEN codé)
+Contexte : le Palmeiras fait traîner les comptes ; en PROD **0 règlement, 0 commission réelle** saisis depuis sept. (2 loyers sept/oct, 5 séjours payés chez eux).
+1. **Maisons (Compta → Houses)** : bouton **[+ Add]** dans « Rental periods » (réutiliser `HouseRentalForm` d'ExpensesTab, maison fixée, dates pré-remplies) + ✏️ 🗑 par ligne ; badge orange **« No rent since JJ/MM »** sur la carte fermée ; tableau « Booking revenue » **replié par défaut** (ligne résumé « ▸ Booking revenue — n stays · + X € »), loyers en pleine largeur au-dessus ; « Expand all » n'ouvre que les cartes.
+2. **Statut par séjour bungalow** (couleur = où on en est avec le Palmeiras) : 🟢 encaissé par nous + Palmeiras payé · 🟠 encaissé par nous, 85 % dus · 🔵 payé chez eux, 15 % reçus · 🔴 payé chez eux, 15 % pas reçus · ⚪ à venir ; **💶 Guest unpaid** = étiquette à part, admin seulement. Paiement `card_palmeiras` = « encaissé par nous ». **Légende identique partout** (PT/EN/FR/ES dans les exports).
+3. **Règlement « X réglé le Y »** : « + Settlement » = date + cases à cocher sur les lignes ouvertes (séjours 2 sens, loyers, CB, lignes libres), montant pré-rempli = net coché (modifiable, 0 = compensation) ; ligne entière ou rien ; décocher = rouvrir ; « Mark paid » loyer absorbé. **Migration** : table de liaison règlement ↔ lignes (TEST+PROD).
+4. Affichage partout : cartes bungalow Houses (liste repliée + compteurs « 🟠 2 · 🔴 1 ») ; frise Palmeiras (4 couleurs + ✓, noms sur barres, **fiche au toucher** pour mobile) ; Table (pastille ✓ Settled / Open, pied de mois) ; exports Stay list / Bungalow sheets (colonne Settled), Month grid (couleurs) ; **n° de résa partout** ; résa (Compta → Bookings) pastille Palmeiras. Pas de barre de recherche (gui : « juste de l'affichage »).
+5. **Encadré « Open since JJ/MM — n days »** (2 sens + net + ouvert par mois), leur page + chez nous — **ESSAI, retirable en une ligne**.
+6. **Settlement sheet** (nouvel export, « Acerto de contas ») numérotée `PAL-AAAA-MM-JJ`, situation datée, « envoyé le … » saisi par gui.
+7. **Historique des ouvertures de la page Palmeiras** (chaque visite datée) — migration + attention security-rls.
+8. **Carte dashboard Compta** « Palmeiras : net X MZN, ouvert depuis Y j » ; **Accueil : UNE ligne sans détail** (« 🌴 Palmeiras: account open since n days » → onglet Palmeiras), pas plus (Accueil déjà trop chargé).
+9. Liens vers ces infos : en discussion (03-04/12).
+Ordre : 1 maisons → 2/4/5 → 3 → 6/7/8. Tout sur TEST, montrer à l'écran (Chrome) à chaque étape, gui pousse.
+
 ## 🏄 2026-12-03 — Page moniteur (lien `instructor`) : lisibilité, puis point par élève avant départ
 **Chantier 1 — lisibilité : ✅ codé** (**gui doit pousser**, aucune migration ; build ✅, 1062 tests ✅ ; **vu à l’écran sur TEST 2026-12-03** — desktop + iframe 390 px, Rémi oct. : semaines, recherche, Wing, tout ouvrir/fermer ; « à venir » non vu, TEST n’a pas de cours futurs).
 Onglet Heures : semaine par semaine, la plus récente en haut ; la semaine en cours est ouverte, les autres repliées (P/G/S + heures + nombre de cours), avec « Tout ouvrir / fermer ». Une ligne par cours (horaire, lettre P/G/S, durée, badge Wing, élèves). Recherche d'élève : elle filtre la liste ET les totaux (« point par élève » sur sa part). Totaux : « dont X h à venir ». `discipline` lue avec les cours (GRANT anon vérifié en PROD) ; la 2e lecture d'Outlook est supprimée. Logique dans `pages/instructorShareWeeks.ts` (+ tests).
