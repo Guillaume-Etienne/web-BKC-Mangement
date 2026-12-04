@@ -16,7 +16,7 @@ CREATE TYPE price_category                  AS ENUM ('lesson', 'activity', 'rent
 CREATE TYPE taxi_trip_type                  AS ENUM ('aero-to-center', 'center-to-aero', 'aero-to-spot', 'spot-to-aero', 'center-to-town', 'town-to-center', 'other');
 CREATE TYPE taxi_trip_status                AS ENUM ('confirmed', 'needs_details', 'done');
 CREATE TYPE shared_link_type                AS ENUM ('forecast', 'taxi', 'client', 'driver', 'taxi_manager', 'activity_provider', 'booking_form', 'restaurant', 'enquiry_form', 'partner_hotel', 'instructor', 'walkin', 'palmeiras');
-CREATE TYPE equipment_category              AS ENUM ('kite', 'board', 'surfboard', 'foilboard', 'bar', 'wing');  -- 'bar' 2026-09-07, 'wing' 2026-10-14
+CREATE TYPE equipment_category              AS ENUM ('kite', 'board', 'surfboard', 'foilboard', 'bar', 'wing', 'paddle');  -- 'bar' 2026-09-07, 'wing' 2026-10-14, 'paddle' 2026-12-04
 -- Tout ce que l'app facture automatiquement : une valeur = un tarif (index unique sur
 -- price_items). Brancher un nouveau poste = ajouter une valeur, pas une colonne.
 -- ('free'/« Other » en location n'y est pas : 0 par définition.)

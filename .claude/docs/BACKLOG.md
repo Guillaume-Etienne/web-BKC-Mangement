@@ -4,6 +4,12 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🚧 2026-12-04 — Matériel wing reclassé : catégorie `paddle` (**gui doit pousser, PUIS Claude passe `2026-12-04b` en PROD**)
+- Demande gui : les paddles servent de planche pour la wing (cours + location). `wing` = ailes seulement ; « Wing Foilboard Chinese » → `foilboard` ; Paddle 1/2 → `paddle` (🛶, « Paddle board »).
+- Listes : cours de wing = ailes / (foilboard + paddle) ; location Wing = pareil. Page Équipement : catégorie Paddle (filtres, icône, revenus) ; une aile ne se cherche plus que dans `kite_id` (vérifié PROD : historique déjà rangé ainsi). La fenêtre de modification ne proposait que 4 catégories → les 7, libellé traduit.
+- Migrations : `2026-12-04_equipment_category_paddle.sql` (enum) **TEST + PROD ✅** ; `2026-12-04b_equipment_reclassify_wing_boards.sql` (données) **TEST ✅, PROD ⏳ juste après le push** — avant, l'appli en ligne (ancien code : planches de wing = catégorie `wing`) perdrait la planche chinoise et les paddles dans les cours de wing ; après le push sans la migration, le nouveau code ne les verrait pas non plus → les deux d'affilée.
+- Build ✅, 1062 tests ✅. Pas vu à l'écran.
+
 ## 🌴 2026-12-04 — Maisons + bungalows + compte Palmeiras « clair pour tout le monde » (décisions gui 03-04/12, RIEN codé)
 Contexte : le Palmeiras fait traîner les comptes ; en PROD **0 règlement, 0 commission réelle** saisis depuis sept. (2 loyers sept/oct, 5 séjours payés chez eux).
 1. ✅ **CODÉ 2026-12-04, vu sur TEST** (gui doit pousser ; formulaire sorti dans `HouseRentalForm.tsx`, aucune migration) — **Maisons (Compta → Houses)** : bouton **[+ Add]** dans « Rental periods » (réutiliser `HouseRentalForm` d'ExpensesTab, maison fixée, dates pré-remplies) + ✏️ 🗑 par ligne ; badge orange **« No rent since JJ/MM »** sur la carte fermée ; tableau « Booking revenue » **replié par défaut** (ligne résumé « ▸ Booking revenue — n stays · + X € »), loyers en pleine largeur au-dessus ; « Expand all » n'ouvre que les cartes.

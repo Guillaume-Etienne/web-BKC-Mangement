@@ -34,12 +34,13 @@ const DEFAULT_KITE_BOARD_RATIO = 2     // kite weighs ~2× a board in the split
 // piggyback on the board slot, but a bar has no slot at all: it stays out of the
 // per-lesson revenue estimate entirely (decision gui, 2026-09-07 — see
 // migration 2026-09-07_equipment_category_bar.sql).
-// Category 'wing' = everything wing-specific (sails, foilboards, paddles): in a wing
-// lesson it can sit in EITHER slot, so it is looked up in both. A kite is the kite
-// slot, every other board is the board slot.
+// Category 'wing' = the sails only (since 2026-12-04: the wing board went to
+// foilboard, the paddles to paddle). A kite or a wing is the kite slot, every
+// board — paddles included — is the board slot. Checked on PROD before the move:
+// no sail had ever been put in board_id, nor a board in kite_id.
 type GearSlot = 'kite_id' | 'board_id'
 const slotsFor = (eq: Equipment): GearSlot[] =>
-  eq.category === 'kite' ? ['kite_id'] : eq.category === 'wing' ? ['kite_id', 'board_id'] : ['board_id']
+  eq.category === 'kite' || eq.category === 'wing' ? ['kite_id'] : ['board_id']
 
 // Group lessons can carry one pair of gear PER RIDER (rider_gear). Without any,
 // the lesson's own kite_id/board_id apply, exactly as before.
@@ -178,12 +179,13 @@ function getCategoryLabel(category: EquipmentCategory, lang: Lang): string {
     foilboard: i18n.equipment.category_foilboard[lang],
     bar:       i18n.equipment.category_bar[lang],
     wing:      i18n.equipment.category_wing[lang],
+    paddle:    i18n.equipment.category_paddle[lang],
   }
   return labels[category]
 }
 
 const CATEGORY_ICON: Record<EquipmentCategory, string> = {
-  kite: '🪂', board: '🏄', surfboard: '🌊', foilboard: '🦈', bar: '🕹️', wing: '🌬️',
+  kite: '🪂', board: '🏄', surfboard: '🌊', foilboard: '🦈', bar: '🕹️', wing: '🌬️', paddle: '🛶',
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -512,7 +514,7 @@ export default function EquipmentPage() {
   const revenueTotalHours = revenueRows.reduce((sum, r) => sum + r.hours, 0)
   const revenueMaxTotal   = revenueRows.reduce((max, r) => Math.max(max, r.total), 1)
 
-  const revenueCategories: EquipmentCategory[] = ['kite', 'wing', 'board', 'surfboard', 'foilboard', 'bar']
+  const revenueCategories: EquipmentCategory[] = ['kite', 'wing', 'board', 'surfboard', 'foilboard', 'paddle', 'bar']
   const revenueByCategory = revenueCategories.map(cat => {
     const rows = revenueRows.filter(r => r.eq.category === cat)
     return {
@@ -652,6 +654,7 @@ export default function EquipmentPage() {
                     <option value="foilboard">{i18n.equipment.category_foilboard[lang]}</option>
                     <option value="bar">{i18n.equipment.category_bar[lang]}</option>
                     <option value="wing">{i18n.equipment.category_wing[lang]}</option>
+                    <option value="paddle">{i18n.equipment.category_paddle[lang]}</option>
                   </select>
                   <button
                     onClick={() => { setCategoryFilter('kite'); setSizeFilter('') }}
@@ -1021,6 +1024,7 @@ export default function EquipmentPage() {
                 <option value="foilboard">{i18n.equipment.category_foilboard[lang]}</option>
                 <option value="bar">{i18n.equipment.category_bar[lang]}</option>
                 <option value="wing">{i18n.equipment.category_wing[lang]}</option>
+                    <option value="paddle">{i18n.equipment.category_paddle[lang]}</option>
               </select>
               <button
                 onClick={() => { setRentalCategoryFilter('kite'); setRentalSizeFilter('') }}
@@ -1364,6 +1368,7 @@ export default function EquipmentPage() {
                   <option value="foilboard">{i18n.equipment.category_foilboard[lang]}</option>
                   <option value="bar">{i18n.equipment.category_bar[lang]}</option>
                   <option value="wing">{i18n.equipment.category_wing[lang]}</option>
+                    <option value="paddle">{i18n.equipment.category_paddle[lang]}</option>
                 </select>
                 <button
                   onClick={() => { setCategoryFilter('kite'); setAssetSizeFilter('') }}
@@ -1625,7 +1630,7 @@ export default function EquipmentPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Catégorie *</label>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{i18n.equipment.label_category[lang]} *</label>
                   <select
                     value={editModal.formData.category || 'kite'}
                     onChange={e => setEditModal(prev => ({ ...prev, formData: { ...prev.formData, category: e.target.value as EquipmentCategory } }))}
@@ -1635,6 +1640,9 @@ export default function EquipmentPage() {
                     <option value="board">{i18n.equipment.category_board[lang]}</option>
                     <option value="surfboard">{i18n.equipment.category_surfboard[lang]}</option>
                     <option value="foilboard">{i18n.equipment.category_foilboard[lang]}</option>
+                    <option value="paddle">{i18n.equipment.category_paddle[lang]}</option>
+                    <option value="wing">{i18n.equipment.category_wing[lang]}</option>
+                    <option value="bar">{i18n.equipment.category_bar[lang]}</option>
                   </select>
                 </div>
                 <div>

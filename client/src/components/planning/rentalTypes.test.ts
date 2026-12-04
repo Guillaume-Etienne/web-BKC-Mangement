@@ -71,7 +71,7 @@ describe('wing rental (2026-12-03)', () => {
   const inventory = [
     { id: 'k1', category: 'kite' as const, is_active: true },
     { id: 'w5', category: 'wing' as const, is_active: true },
-    { id: 'wb', category: 'wing' as const, is_active: true },
+    { id: 'p1', category: 'paddle' as const, is_active: true },
     { id: 'f1', category: 'foilboard' as const, is_active: true },
     { id: 'f2', category: 'foilboard' as const, is_active: false },
     { id: 'b1', category: 'board' as const, is_active: true },
@@ -83,9 +83,9 @@ describe('wing rental (2026-12-03)', () => {
   it('stores the wing like the kite of a Full, the board apart', () => {
     expect(rentalGear('wing', 'w5', 'f1')).toEqual({ equipment_id: 'w5', board_equipment_id: 'f1' })
   })
-  it('offers wings in the sail picker, active foil and wing boards in the board picker', () => {
-    expect(sailOptions('wing', inventory).map(e => e.id)).toEqual(['w5', 'wb'])
-    expect(boardOptions('wing', inventory).map(e => e.id)).toEqual(['w5', 'wb', 'f1'])
+  it('offers wings in the sail picker, active foil boards and paddles in the board picker', () => {
+    expect(sailOptions('wing', inventory).map(e => e.id)).toEqual(['w5'])
+    expect(boardOptions('wing', inventory).map(e => e.id)).toEqual(['p1', 'f1'])
     expect(sailOptions('full', inventory).map(e => e.id)).toEqual(['k1'])
     expect(boardOptions('full', inventory).map(e => e.id)).toEqual(['b1'])
     expect(sailOptions('board', inventory)).toEqual([])

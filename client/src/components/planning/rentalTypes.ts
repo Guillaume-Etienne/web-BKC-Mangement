@@ -32,16 +32,15 @@ export const boardPickerCategory = (type: RentalKind): 'board' | 'surfboard' | '
   : type === 'surfboard' || type === 'foilboard' || type === 'wing' ? type
   : null
 
-/** The equipment each picker lists. A wing rental's board is a foil board: the
- *  inventory files it under foilboard or under wing (the beginner wing board), so
- *  both are offered — the same lists the wing lesson form uses. */
+/** The equipment each picker lists. A wing rental's board is a foil board or a
+ *  paddle — the same lists the wing lesson form uses. */
 export function sailOptions<T extends Pick<Equipment, 'category' | 'is_active'>>(type: RentalKind, equipment: T[]): T[] {
   const cat = sailPickerCategory(type)
   return cat ? equipment.filter(e => e.category === cat && e.is_active) : []
 }
 export function boardOptions<T extends Pick<Equipment, 'category' | 'is_active'>>(type: RentalKind, equipment: T[]): T[] {
   const cat = boardPickerCategory(type)
-  const cats: string[] = cat === 'wing' ? ['foilboard', 'wing'] : cat ? [cat] : []
+  const cats: string[] = cat === 'wing' ? ['foilboard', 'paddle'] : cat ? [cat] : []
   return equipment.filter(e => cats.includes(e.category) && e.is_active)
 }
 /** What the empty option of each picker says. */

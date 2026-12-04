@@ -19,14 +19,15 @@ export function lessonTypeCfg(lang: Lang): Record<LessonType, { label: string; i
 }
 
 /** Gear lists follow the lesson's discipline, so there is less to sort through:
- *  a wing lesson offers only wing-category gear (sails, foilboards, paddles) in
- *  both slots; every other lesson offers kites and the regular boards. Bars have
- *  no slot on a lesson. */
+ *  a wing lesson offers the wings, then foil boards and paddles; every other
+ *  lesson offers kites and the regular boards. Bars have no slot on a lesson. */
 function gearOptions(equipment: Equipment[], discipline: LessonDiscipline) {
   const active = equipment.filter(e => e.is_active)
   if (discipline !== 'kite') {
-    const wing = active.filter(e => e.category === 'wing')
-    return { sails: wing, boards: wing }
+    return {
+      sails: active.filter(e => e.category === 'wing'),
+      boards: active.filter(e => e.category === 'foilboard' || e.category === 'paddle'),
+    }
   }
   return {
     sails: sortKitesBySize(active.filter(e => e.category === 'kite')),

@@ -756,7 +756,7 @@ export interface FormSubmission {
 }
 
 // Equipment
-export type EquipmentCategory = 'kite' | 'board' | 'surfboard' | 'foilboard' | 'bar' | 'wing'
+export type EquipmentCategory = 'kite' | 'board' | 'surfboard' | 'foilboard' | 'bar' | 'wing' | 'paddle'  // wing = sails only; paddle 2026-12-04 (a wing board)
 export type EquipmentCondition = 'new' | 'good' | 'fair' | 'damaged' | 'retired'
 export type RentalSlot = 'morning' | 'afternoon' | 'full_day'
 

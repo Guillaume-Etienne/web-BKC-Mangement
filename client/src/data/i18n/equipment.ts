@@ -32,13 +32,14 @@ export const equipmentI18n = {
   tab_revenue:     { fr: 'CA',              en: 'Revenue',       es: 'Ingresos' },
   tab_assets:      { fr: 'Achats & reventes', en: 'Purchases & Resales', es: 'Compras y reventas' },
 
-  // Equipment categories (EquipmentCategory: kite | board | surfboard | foilboard | bar)
+  // Equipment categories (EquipmentCategory: kite | board | surfboard | foilboard | bar | wing | paddle)
   category_kite:   { fr: 'Kite',            en: 'Kite',          es: 'Kite' },
   category_board:  { fr: 'Planche',         en: 'Board',         es: 'Tabla' },
   category_surfboard: { fr: 'Surfboard',    en: 'Surfboard',     es: 'Tabla de surf' },
   category_foilboard: { fr: 'Foilboard',    en: 'Foilboard',     es: 'Tabla de foil' },
   category_bar:    { fr: 'Barre',           en: 'Bar',           es: 'Barra' },
   category_wing:   { fr: 'Aile (wing)',     en: 'Wing',          es: 'Ala (wing)' },
+  category_paddle: { fr: 'Paddle',          en: 'Paddle board',  es: 'Tabla de paddle' },
   label_all_categories: { fr: 'Toutes catégories', en: 'All categories', es: 'Todas las categorías' },
 
   // Equipment conditions (EquipmentCondition: new | good | fair | damaged | retired)

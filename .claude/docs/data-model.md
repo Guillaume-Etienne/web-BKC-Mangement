@@ -17,7 +17,7 @@
 ||`TaxiTripType` | `'aero-to-center' \| 'center-to-aero' \| 'center-to-town' \| 'town-to-center' \| 'other'` — labels: `client/src/data/taxiTripTypes.ts` (single source); the DB enum still holds the retired `aero-to-spot` / `spot-to-aero` (unused, removed from the app 2026-10-25) |
 | `TaxiTripStatus` | `'confirmed' \| 'needs_details' \| 'done'` |
 | `SharedLinkType` | `'forecast' \| 'taxi' \| 'client' \| 'driver' \| 'activity_provider' \| 'booking_form'` |
-| `EquipmentCategory` | `'kite' \| 'board' \| 'surfboard' \| 'foilboard'` |
+| `EquipmentCategory` | `'kite' \| 'board' \| 'surfboard' \| 'foilboard' \| 'bar' \| 'wing' \| 'paddle'` — `wing` = **ailes seulement** (emplacement kite d'un cours) ; la planche de wing est `foilboard` ou `paddle` (2026-12-04) |
 | `EquipmentCondition` | `'new' \| 'good' \| 'fair' \| 'damaged' \| 'retired'` |
 | `RentalSlot` | `'morning' \| 'afternoon' \| 'full_day'` |
 | `PaymentMethod` | `'cash_eur' \| 'cash_mzn' \| 'transfer' \| 'card_palmeiras'` |
