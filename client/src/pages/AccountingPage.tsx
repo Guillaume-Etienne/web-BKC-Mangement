@@ -60,8 +60,22 @@ function getTabs(lang: Lang): { id: Tab; label: string; icon: string }[] {
   ]
 }
 
-export default function AccountingPage({ onOpenBooking }: { onOpenBooking?: (id: string) => void }) {
-  const [tab, setTab] = useState<Tab>('dashboard')
+/** Opened on the Palmeiras tab from elsewhere (Home, the planning), maybe on one bungalow. */
+export interface AccountingFocus { tab: 'palmeiras'; bungalow?: string }
+
+export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
+  onOpenBooking?: (id: string) => void
+  focus?: AccountingFocus | null
+  onFocusUsed?: () => void
+}) {
+  const [tab, setTab] = useState<Tab>(focus?.tab ?? 'dashboard')
+  // The timeline on one bungalow (Houses card, booking pill, planning) until « Show all ».
+  const [palmBungalow, setPalmBungalow] = useState<string | null>(focus?.bungalow ?? null)
+  useEffect(() => {
+    if (!focus) return
+    setTab(focus.tab); setPalmBungalow(focus.bungalow ?? null); onFocusUsed?.()
+  }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
+  const openPalmeiras = (bungalow?: string) => { setPalmBungalow(bungalow ?? null); setTab('palmeiras') }
   useTrackTab('accounting', tab)
   // Agencies tab → one booking's invoice panel (2026-10-31): handed to
   // BookingFinances once, then dropped so a later visit opens unfiltered.
@@ -729,11 +743,13 @@ export default function AccountingPage({ onOpenBooking }: { onOpenBooking?: (id:
         </div>
 
         {/* Tab content */}
-        {tab === 'dashboard'   && <AccountingDashboard data={sharedData} onOpenBooking={onOpenBooking} />}
-        {tab === 'bookings'    && <BookingFinances     data={sharedData} handlers={handlers} focusBookingId={focusBookingId} onFocusDone={() => setFocusBookingId(null)} />}
+        {tab === 'dashboard'   && <AccountingDashboard data={sharedData} onOpenBooking={onOpenBooking} onOpenPalmeiras={() => openPalmeiras()} />}
+        {tab === 'bookings'    && <BookingFinances     data={sharedData} handlers={handlers} focusBookingId={focusBookingId} onFocusDone={() => setFocusBookingId(null)} onOpenPalmeiras={openPalmeiras} />}
         {tab === 'instructors' && <InstructorPayroll   data={sharedData} handlers={handlers} />}
-        {tab === 'houses'      && <HousesTab            data={sharedData} handlers={handlers} />}
-        {tab === 'palmeiras'   && <PalmeirasTab        data={sharedData} handlers={handlers} />}
+        {tab === 'houses'      && <HousesTab            data={sharedData} handlers={handlers} onOpenPalmeiras={openPalmeiras} />}
+        {tab === 'palmeiras'   && <PalmeirasTab        data={sharedData} handlers={handlers}
+                                    focusBungalow={palmBungalow} onClearFocus={() => setPalmBungalow(null)}
+                                    onOpenBooking={id => { setFocusBookingId(id); setTab('bookings') }} />}
         {tab === 'agencies'    && <AgencyBillingTab    data={sharedData} onOpenInvoice={id => { setFocusBookingId(id); setTab('bookings') }} />}
         {tab === 'associates'  && <AssociatesTab       data={sharedData} handlers={handlers} onOpenBooking={onOpenBooking} />}
         {tab === 'cashflow'    && <CashFlow            data={sharedData} />}

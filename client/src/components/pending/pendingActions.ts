@@ -29,6 +29,8 @@ export interface PendingAction {
    *  by a decision taken on three. Absent = a yes/no line, filed until it is
    *  reopened by hand. */
   dismissCount?: number
+  /** Accounting only: the tab to open there (the Palmeiras line, 2026-12-04). */
+  tab?: 'palmeiras'
 }
 
 export interface PendingActionsData {
@@ -45,7 +47,14 @@ export interface PendingActionsData {
   /** Raw email_logs rows — filtered to sent/delivered/opened inside computePendingActions,
    *  same "pass the table, filter here" convention as bookings/payments. */
   emailLogs?: { booking_id: string; type: string; status: string }[]
+  /** The oldest line of the Palmeiras account no payment settles (RPC
+   *  palmeiras_open_since, migration 2026-12-04d); null: all settled. */
+  palmeirasOpenSince?: string | null
 }
+
+/** The Palmeiras account shows on Home once it has been open this long: the
+ *  hope is a settlement a month (gui, 2026-12-04). Past twice that, it presses. */
+export const PALMEIRAS_OPEN_WARN_DAYS = 30
 
 function addDays(date: Date, days: number): Date {
   const d = new Date(date)
@@ -302,6 +311,24 @@ export function computePendingActions(data: PendingActionsData, lang: Lang = 'en
       route: 'requests',
       routeLabel: routeLabelRequests,
     })
+  }
+
+  // ── 🌴 Palmeiras account left open — ONE line, no detail (gui: Home is already
+  // too full); the Palmeiras tab has the « Open since » box. Filed per date: the
+  // line comes back once the oldest open line changes.
+  if (data.palmeirasOpenSince) {
+    const days = Math.round((today.getTime() - parseDate(data.palmeirasOpenSince).getTime()) / 86_400_000)
+    if (days >= PALMEIRAS_OPEN_WARN_DAYS) {
+      actions.push({
+        id: `palmeiras-open-${days > 2 * PALMEIRAS_OPEN_WARN_DAYS ? 'week' : 'monitor'}`,
+        dismissKey: `palmeiras-open-${data.palmeirasOpenSince}`,
+        priority: days > 2 * PALMEIRAS_OPEN_WARN_DAYS ? 'week' : 'monitor',
+        message: t.msg_palmeiras_open[lang].replace('{n}', String(days)),
+        route: 'accounting',
+        routeLabel: 'Palmeiras',
+        tab: 'palmeiras',
+      })
+    }
   }
 
   // ── 🟡 Confirmed booking, confirmation email never sent ────────────────────

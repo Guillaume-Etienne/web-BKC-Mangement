@@ -184,3 +184,17 @@ describe('splitDismissed', () => {
     expect(closed).toHaveLength(0)
   })
 })
+
+describe('🌴 Palmeiras account left open — one line on Home', () => {
+  const daysAgo = (n: number) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+  it('nothing under 30 days, nor when all is settled', () => {
+    expect(ids(mkData({ palmeirasOpenSince: daysAgo(29) }))).toEqual([])
+    expect(ids(mkData({ palmeirasOpenSince: null }))).toEqual([])
+  })
+  it('a line to the Palmeiras tab from 30 days, pressing past 60; filed per date', () => {
+    const a = find(mkData({ palmeirasOpenSince: daysAgo(30) }), 'palmeiras-open-monitor')!
+    expect(a).toMatchObject({ priority: 'monitor', route: 'accounting', tab: 'palmeiras', dismissKey: `palmeiras-open-${daysAgo(30)}` })
+    expect(a.message).toContain('30')
+    expect(find(mkData({ palmeirasOpenSince: daysAgo(61) }), 'palmeiras-open-week')?.priority).toBe('week')
+  })
+})

@@ -16,7 +16,8 @@ function getPriorityStyles(lang: Lang): Record<string, { bg: string; border: str
 }
 
 interface HomePageProps {
-  onNavigate: (page: Page) => void
+  /** `tab`: an Accounting tab to open (the Palmeiras line). */
+  onNavigate: (page: Page, tab?: 'palmeiras') => void
   /** Ce qui reste à regarder — les affaires classées en sont déjà retirées. */
   pendingActions?: PendingAction[]
   /** Vu, et traité ailleurs. Toujours vrai dans les données : ces lignes sont
@@ -83,7 +84,7 @@ export default function HomePage({ onNavigate, pendingActions = [], closedAction
         )}
         <span className="flex-1 min-w-0 truncate text-sm text-gray-700 dark:text-gray-300">{action.message}</span>
         <button
-          onClick={() => onNavigate(action.route)}
+          onClick={() => onNavigate(action.route, action.tab)}
           className="flex-shrink-0 text-sm font-medium text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-400 whitespace-nowrap"
         >
           {action.routeLabel} →
@@ -188,7 +189,7 @@ export default function HomePage({ onNavigate, pendingActions = [], closedAction
                           )}
                           <span className="flex-1 min-w-0 truncate text-sm text-gray-500 dark:text-gray-400">{action.message}</span>
                           <button
-                            onClick={() => onNavigate(action.route)}
+                            onClick={() => onNavigate(action.route, action.tab)}
                             className="hidden sm:inline flex-shrink-0 text-sm font-medium text-gray-400 dark:text-gray-500 hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap"
                           >
                             {action.routeLabel} →

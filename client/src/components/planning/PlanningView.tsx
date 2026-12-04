@@ -50,9 +50,11 @@ interface BookingQuickViewProps {
   participants: BookingParticipant[]
   onClose: () => void
   onEdit: () => void
+  /** A bungalow stay → the Palmeiras account on that bungalow (2026-12-04). */
+  onOpenPalmeiras?: (bungalow: string) => void
 }
 
-function BookingQuickView({ booking, rooms, accommodations, bookingRooms, participants, onClose, onEdit }: BookingQuickViewProps) {
+function BookingQuickView({ booking, rooms, accommodations, bookingRooms, participants, onClose, onEdit, onOpenPalmeiras }: BookingQuickViewProps) {
   const { lang } = useLanguage()
   const t = i18n.bookings
   const clientName = booking.client ? `${booking.client.first_name} ${booking.client.last_name}` : '?'
@@ -76,6 +78,10 @@ function BookingQuickView({ booking, rooms, accommodations, bookingRooms, partic
     [t.label_center_access[lang], String(booking.num_center_access)],
   ]
   if (booking.notes) rows.push([i18n.common.label_notes[lang], booking.notes])
+  const bungalows = [...new Set(bookingRooms
+    .filter(br => br.booking_id === booking.id)
+    .map(br => accommodations.find(a => a.id === rooms.find(r => r.id === br.room_id)?.accommodation_id))
+    .filter(a => a?.type === 'bungalow').map(a => a!.name))]
 
   return (
     <Modal onClose={onClose} lightDismiss backdropClassName="backdrop:bg-black/40">
@@ -99,7 +105,13 @@ function BookingQuickView({ booking, rooms, accommodations, bookingRooms, partic
             </div>
           ))}
         </div>
-        <div className="px-4 pb-4">
+        <div className="px-4 pb-4 space-y-2">
+          {onOpenPalmeiras && bungalows.map(name => (
+            <button key={name} onClick={() => { onClose(); onOpenPalmeiras(name) }}
+              className="w-full py-2 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/40 text-teal-800 dark:text-teal-300 text-sm font-medium rounded-lg border border-teal-200 dark:border-teal-900">
+              🌴 {name} — {i18n.accounting.palm_open_in_account[lang]}
+            </button>
+          ))}
           <button
             onClick={onEdit}
             className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors"
@@ -231,7 +243,7 @@ function getMondayOfWeek(date: Date): Date {
   return d
 }
 
-export default function PlanningView({ onOpenBooking }: { onOpenBooking?: (id: string) => void } = {}) {
+export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpenBooking?: (id: string) => void; onOpenPalmeiras?: (bungalow: string) => void } = {}) {
   const { lang } = useLanguage()
   const { data: accommodations } = useAccommodations()
   const { data: rooms } = useRooms()
@@ -1312,6 +1324,7 @@ export default function PlanningView({ onOpenBooking }: { onOpenBooking?: (id: s
           participants={bookingParticipants.filter(p => p.booking_id === quickViewBooking.id)}
           onClose={() => setQuickViewBookingId(null)}
           onEdit={() => { setQuickViewBookingId(null); onOpenBooking?.(quickViewBooking.id) }}
+          onOpenPalmeiras={onOpenPalmeiras}
         />
       )}
 

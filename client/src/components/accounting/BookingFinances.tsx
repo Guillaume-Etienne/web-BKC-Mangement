@@ -35,6 +35,8 @@ interface Props {
   /** Open on this booking, filtered and unfolded, scrolled to its agency panel. */
   focusBookingId?: string | null
   onFocusDone?: () => void
+  /** The Palmeiras pill of a bungalow line → the Palmeiras account on that bungalow. */
+  onOpenPalmeiras?: (bungalow: string) => void
 }
 
 function methodLabels(lang: Lang): Record<PaymentMethod, string> {
@@ -471,9 +473,10 @@ interface DetailPanelProps {
   booking: Booking
   data: SharedAccountingData
   handlers: AccountingHandlers
+  onOpenPalmeiras?: (bungalow: string) => void
 }
 
-function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
+function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: DetailPanelProps) {
   const { lang } = useLanguage()
   // « Palmeiras: … réglé le … » on a bungalow line (2026-12-04c)
   const { settled: palmSettled } = usePalmeirasSettlements()
@@ -640,10 +643,11 @@ function BookingDetailPanel({ booking: b, data, handlers }: DetailPanelProps) {
                                 {i18n.accounting.bf_paid_to_owner[lang]}
                               </span>
                             </label>
-                            <span className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap ${STAY_STATUS_CLS[st].pill}`}
-                              title={STAY_STATUS_TEXT[lang].long[st]}>
-                              Palmeiras: {STAY_STATUS_TEXT[lang].short[st]}{settledOn ? ` ${fmtDate(settledOn)}` : ''}
-                            </span>
+                            <button type="button" disabled={!onOpenPalmeiras} onClick={() => acc && onOpenPalmeiras?.(acc.name)}
+                              className={`px-1.5 py-0.5 rounded text-[11px] whitespace-nowrap ${STAY_STATUS_CLS[st].pill} ${onOpenPalmeiras ? 'hover:underline' : ''}`}
+                              title={`${STAY_STATUS_TEXT[lang].long[st]} — ${i18n.accounting.palm_open_in_account[lang]}`}>
+                              Palmeiras: {STAY_STATUS_TEXT[lang].short[st]}{settledOn ? ` ${fmtDate(settledOn)}` : ''} →
+                            </button>
                           </div>
                         )
                       })()}
@@ -1257,7 +1261,7 @@ function AgencySummary({ bookingId, data }: { bookingId: string; data: SharedAcc
   )
 }
 
-export default function BookingFinances({ data, handlers, focusBookingId, onFocusDone }: Props) {
+export default function BookingFinances({ data, handlers, focusBookingId, onFocusDone, onOpenPalmeiras }: Props) {
   const { lang } = useLanguage()
   const { bookings, clients, payments } = data
   const focused = focusBookingId ? bookings.find(b => b.id === focusBookingId) : undefined
@@ -1415,7 +1419,7 @@ export default function BookingFinances({ data, handlers, focusBookingId, onFocu
               </button>
               {isExpanded && (
                 <div className="border-t border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800 p-2">
-                  <BookingDetailPanel booking={b} data={data} handlers={handlers} />
+                  <BookingDetailPanel booking={b} data={data} handlers={handlers} onOpenPalmeiras={onOpenPalmeiras} />
                 </div>
               )}
             </div>
@@ -1483,7 +1487,7 @@ export default function BookingFinances({ data, handlers, focusBookingId, onFocu
                   {isExpanded && (
                     <tr key={`${b.id}-detail`}>
                       <td colSpan={7} className="px-4 py-4 bg-gray-50 dark:bg-gray-800 border-b">
-                        <BookingDetailPanel booking={b} data={data} handlers={handlers} />
+                        <BookingDetailPanel booking={b} data={data} handlers={handlers} onOpenPalmeiras={onOpenPalmeiras} />
                       </td>
                     </tr>
                   )}

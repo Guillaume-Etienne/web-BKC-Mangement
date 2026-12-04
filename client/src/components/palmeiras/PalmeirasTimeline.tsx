@@ -62,9 +62,12 @@ interface Props {
   defaultRentMzn?: number
   /** Admin only: opens the booking behind a stay (from its card). */
   onOpenBooking?: (bookingNumber: number) => void
+  /** Admin only: one bungalow's row alone (« Open in Palmeiras account » from
+   *  Houses or the planning). The rent and month totals are hidden then. */
+  onlyBungalow?: string | null
 }
 
-export default function PalmeirasTimeline({ input, statement, showEur = false, onAddRent, onPayRent, defaultRentMzn, onOpenBooking }: Props) {
+export default function PalmeirasTimeline({ input, statement, showEur = false, onAddRent, onPayRent, defaultRentMzn, onOpenBooking, onlyBungalow }: Props) {
   const today = todayISO()
   const scroller = useRef<HTMLDivElement>(null)
   // A tapped bar opens its card: the hover title does not exist on a phone.
@@ -72,8 +75,8 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
 
   const bungalows = useMemo(() => {
     const names = new Set([...(input.bungalows ?? []), ...input.stays.map(s => s.bungalow)])
-    return [...names].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
-  }, [input])
+    return [...names].filter(n => !onlyBungalow || n === onlyBungalow).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+  }, [input, onlyBungalow])
 
   // From the first month with a stay (or this month) to the last one.
   const months = useMemo(() => {
@@ -121,10 +124,15 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
     return out
   }, [statement, input])
 
+  // Opens on today; on one bungalow, on its latest stay begun (else its next one).
   useEffect(() => {
     const el = scroller.current
-    if (el && todayIdx >= 0) el.scrollLeft = Math.max(0, todayIdx * CELL_W - el.clientWidth / 3)
-  }, [todayIdx])
+    if (!el) return
+    const mine = onlyBungalow ? input.stays.filter(x => x.bungalow === onlyBungalow).map(x => x.check_in).sort() : []
+    const target = mine.length ? (mine.filter(d => d <= today).pop() ?? mine[0]) : null
+    const at = target ? idx(target) : todayIdx
+    if (at >= 0) el.scrollLeft = Math.max(0, at * CELL_W - el.clientWidth / 3)
+  }, [todayIdx, onlyBungalow]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A month total in meticals (≈ if one of its lines is an equivalent); its
   // euros only on request, or alone when no rate gives meticals.
@@ -244,6 +252,7 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
               bar per period, drawn like a stay. A period already begun with no
               rent recorded is flagged — the line most easily forgotten, and the
               balance is wrong without it. */}
+          {!onlyBungalow && <>
           <div className="flex border-b border-gray-200 dark:border-gray-800">
             <div className={`${label} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
               <span className="truncate">🏠 House rent</span>
@@ -322,6 +331,7 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
               )
             })}
           </div>
+          </>}
         </div>
       </div>
       {picked && <StayCard s={picked} input={input} showEur={showEur} today={today} onClose={() => setPicked(null)} onOpenBooking={onOpenBooking} />}

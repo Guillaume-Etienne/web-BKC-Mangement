@@ -143,6 +143,7 @@ export const pagesI18n = {
   msg_silent_enquiry:        { fr: '{count} demande en attente de votre réponse depuis une semaine ou plus',   en: '{count} enquiry waiting on you for a week or more',   es: '{count} consulta esperando su respuesta desde hace una semana o más' },
   msg_silent_enquiries:      { fr: '{count} demandes en attente de votre réponse depuis une semaine ou plus',  en: '{count} enquiries waiting on you for a week or more', es: '{count} consultas esperando su respuesta desde hace una semana o más' },
   msg_crm_failed_enquiry:    { fr: '{count} demande non ajoutée à Brevo',   en: '{count} enquiry not added to Brevo',   es: '{count} consulta no añadida a Brevo' },
+  msg_palmeiras_open:        { fr: '🌴 Palmeiras : compte ouvert depuis {n} jours', en: '🌴 Palmeiras: account open for {n} days', es: '🌴 Palmeiras: cuenta abierta desde hace {n} días' },
   msg_crm_failed_enquiries:  { fr: '{count} demandes non ajoutées à Brevo', en: '{count} enquiries not added to Brevo', es: '{count} consultas no añadidas a Brevo' },
   msg_confirmation_missing:  { fr: 'Réservation confirmée — email de confirmation non envoyé', en: 'Booking confirmed — confirmation email not sent', es: 'Reserva confirmada — email de confirmación no enviado' },
   msg_travel_guide_urgent:   { fr: 'Guide de voyage non envoyé — arrivée très proche',       en: 'Travel guide not sent — check-in very soon',       es: 'Guía de viaje no enviada — llegada muy próxima' },

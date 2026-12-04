@@ -13,9 +13,13 @@ import { bungalowCostPerNight } from '../../utils/exchangeRates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 
-interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
+interface Props {
+  data: SharedAccountingData; handlers: AccountingHandlers
+  /** A bungalow card → the Palmeiras account, on that bungalow. */
+  onOpenPalmeiras?: (bungalow: string) => void
+}
 
-export default function HousesTab({ data, handlers }: Props) {
+export default function HousesTab({ data, handlers, onOpenPalmeiras }: Props) {
   const { lang } = useLanguage()
   const { accommodations, rooms, houseRentals, bookingRooms, bookings, bookingRoomPrices, seasons } = data
 
@@ -386,7 +390,13 @@ export default function HousesTab({ data, handlers }: Props) {
                 {isOpen && (bookingLines.length === 0 ? (
                   <p className="px-4 py-6 text-gray-400 dark:text-gray-400 text-sm text-center">{i18n.accounting.ht_no_bookings[lang].replace('{season}', period === 'season' ? i18n.accounting.ht_this_season[lang] : '')}</p>
                 ) : (<>
-                  <PalmeirasLegend lang={lang} guestUnpaid only={STAY_STATUSES.filter(st => counts[st])} className="px-4 py-2 border-b border-gray-100 dark:border-gray-800" />
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-gray-100 dark:border-gray-800">
+                    <PalmeirasLegend lang={lang} guestUnpaid only={STAY_STATUSES.filter(st => counts[st])} />
+                    {onOpenPalmeiras && (
+                      <button type="button" onClick={() => onOpenPalmeiras(bung.name)}
+                        className="text-xs font-medium text-teal-700 dark:text-teal-400 hover:underline whitespace-nowrap">{i18n.accounting.palm_open_in_account[lang]}</button>
+                    )}
+                  </div>
                   <div className="overflow-x-auto"><table className="w-full text-sm">
                     <thead className="bg-gray-50 dark:bg-gray-800 border-b">
                       <tr>

@@ -39,6 +39,7 @@ const TaxiPage                  = lazy(() => import('./pages/TaxiPage'))
 const EquipmentPage             = lazy(() => import('./pages/EquipmentPage'))
 const DocumentsPage             = lazy(() => import('./pages/DocumentsPage'))
 const AccountingPage            = lazy(() => import('./pages/AccountingPage'))
+import type { AccountingFocus } from './pages/AccountingPage'
 const ActivitiesPage            = lazy(() => import('./pages/ActivitiesPage'))
 const RequestsPage              = lazy(() => import('./pages/RequestsPage'))
 // One loader per share link type: used by lazy() below AND by the prefetch at
@@ -121,6 +122,8 @@ function App() {
   // directly (and survives the login screen in between).
   const [currentPage, setCurrentPage] = useState<Page>(() => pageFromPath(window.location.pathname))
   const [pendingEditBookingId, setPendingEditBookingId] = useState<string | null>(null)
+  // Accounting opened on the Palmeiras tab from Home or the planning (2026-12-04)
+  const [accountingFocus, setAccountingFocus] = useState<AccountingFocus | null>(null)
   // Where ⌘K sends you: the page changes AND the row opens, otherwise the
   // palette drops you on a list and the search has to be done twice.
   const [pendingClientId, setPendingClientId] = useState<string | null>(null)
@@ -217,7 +220,9 @@ function App() {
       // here would let the Home page and the Requests table disagree.
       supabase.from('enquiries').select('id, name, status, party_size, arrival_month, wants_lessons, wants_rental, wants_accommodation, last_contact_at, crm_error'),
       supabase.from('email_logs').select('booking_id, type, status, sent_at, created_at'),
-    ]).then(([{ data: bookings }, { data: payments }, { data: taxis }, { data: submissions }, { data: enquiries }, { data: emailLogs }]) => {
+      // One date, not the whole Palmeiras account (migration 2026-12-04d).
+      supabase.rpc('palmeiras_open_since'),
+    ]).then(([{ data: bookings }, { data: payments }, { data: taxis }, { data: submissions }, { data: enquiries }, { data: emailLogs }, { data: palmeirasOpenSince }]) => {
       const bkgs = (bookings ?? []) as Booking[]
       const pmts = (payments ?? []) as Payment[]
       const enqs = (enquiries ?? []) as Enquiry[]
@@ -237,6 +242,7 @@ function App() {
           silenceDays(lastSignOfEnquiry(e, formByEnquiry.get(e.id))) >= SILENCE_WARN_DAYS).length,
         crmFailedCount: enqs.filter(e => !!e.crm_error).length,
         emailLogs: (emailLogs ?? []) as { booking_id: string; type: string; status: string }[],
+        palmeirasOpenSince: (palmeirasOpenSince as string | null) ?? null,
       }, lang))
       // Same rows, second question: not "what falls due soon" but "who has been
       // left hanging". Costs no extra query on purpose — a follow-up list that
@@ -403,7 +409,7 @@ function App() {
             <Suspense fallback={<PageLoading />}>
               {currentPage === 'home'       && (
                 <HomePage
-                  onNavigate={setCurrentPage}
+                  onNavigate={(p, tab) => { if (tab) setAccountingFocus({ tab }); setCurrentPage(p) }}
                   pendingActions={openActions}
                   closedActions={closedActions}
                   onCloseAction={closeAction}
@@ -416,14 +422,16 @@ function App() {
                   }}
                 />
               )}
-              {currentPage === 'planning'   && <PlanningView onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }} />}
+              {currentPage === 'planning'   && <PlanningView onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
+                onOpenPalmeiras={bungalow => { setAccountingFocus({ tab: 'palmeiras', bungalow }); setCurrentPage('accounting') }} />}
               {currentPage === 'bookings'   && <BookingsPage initialEditBookingId={pendingEditBookingId} onEditOpened={() => setPendingEditBookingId(null)} />}
               {currentPage === 'clients'    && <ClientsPage onNavigate={setCurrentPage} initialClientId={pendingClientId} onClientOpened={() => setPendingClientId(null)} />}
               {currentPage === 'management' && <ManagementPage />}
               {currentPage === 'equipment'  && <EquipmentPage />}
               {currentPage === 'taxis'      && <TaxiPage onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }} />}
               {currentPage === 'documents'  && <DocumentsPage />}
-              {currentPage === 'accounting' && <AccountingPage onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }} />}
+              {currentPage === 'accounting' && <AccountingPage onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
+                focus={accountingFocus} onFocusUsed={() => setAccountingFocus(null)} />}
               {currentPage === 'activities' && <ActivitiesPage />}
               {currentPage === 'requests'   && <RequestsPage initialEnquiryId={pendingEnquiryId} onEnquiryOpened={() => setPendingEnquiryId(null)} />}
             </Suspense>

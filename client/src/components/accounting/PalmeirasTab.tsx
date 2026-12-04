@@ -18,7 +18,14 @@ import { notifyError } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
 import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 
-interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
+interface Props {
+  data: SharedAccountingData; handlers: AccountingHandlers
+  /** Opened from Houses / the planning on one bungalow: its timeline row alone. */
+  focusBungalow?: string | null
+  onClearFocus?: () => void
+  /** A stay card → that booking in Accounting → Bookings. */
+  onOpenBooking?: (bookingId: string) => void
+}
 
 type PeriodMode = 'all' | 'season' | 'custom' | 'single'
 
@@ -341,7 +348,7 @@ function reportDb(action: string, error: { message: string } | null): boolean {
 
 // ── Bungalow margin row (computed from bookings) ─────────────────────────────
 // ── Main component ────────────────────────────────────────────────────────────
-export default function PalmeirasTab({ data, handlers }: Props) {
+export default function PalmeirasTab({ data, handlers, focusBungalow, onClearFocus, onOpenBooking }: Props) {
   const { lang } = useLanguage()
   const { palmeirasRents, palmeirasReversals, palmeirasEntries, seasons } = data
   const currentSeason = seasons[seasons.length - 1]
@@ -646,6 +653,9 @@ export default function PalmeirasTab({ data, handlers }: Props) {
           eurMznRate={data.eurMznRate}
           stayInternals={stayInternals}
           defaultRentMzn={DEFAULT_RENT_MZN}
+          focusBungalow={focusBungalow} onClearFocus={onClearFocus}
+          // A stay card → its booking (the share page has numbers, not ids)
+          onOpenBooking={onOpenBooking && (n => { const b = data.bookings.find(x => x.booking_number === n); if (b) onOpenBooking(b.id) })}
           // One click from the timeline: the usual 10 000 MZN at the period's rate.
           // A different amount is still corrected through ✏ in Internal result.
           onAddRent={month => handlers.addPalmeirasRent({

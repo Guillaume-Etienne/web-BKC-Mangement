@@ -38,10 +38,18 @@ interface Props {
   /** Admin only: records the payment of a rent period from the timeline. */
   onPayRent?: (month: string, amount: number, amountMzn: number | null) => void
   defaultRentMzn?: number
+  /** Admin only: opens the booking behind a stay card. */
+  onOpenBooking?: (bookingNumber: number) => void
+  /** Admin only: the timeline shows this bungalow alone, until « Show all ». */
+  focusBungalow?: string | null
+  onClearFocus?: () => void
 }
 
-export default function PalmeirasStatementView({ statement: st, input, eurMznRate, stayInternals, settlementAction, settlementControls, onAddRent, onPayRent, defaultRentMzn }: Props) {
-  const [view, setView] = usePref<View>('palmeiras_view', 'timeline')
+export default function PalmeirasStatementView({ statement: st, input, eurMznRate, stayInternals, settlementAction, settlementControls, onAddRent, onPayRent, defaultRentMzn, onOpenBooking, focusBungalow, onClearFocus }: Props) {
+  const [prefView, setPrefView] = usePref<View>('palmeiras_view', 'timeline')
+  // One bungalow asked for: its row on the timeline; the table drops the filter.
+  const view: View = focusBungalow ? 'timeline' : prefView
+  const setView = (v: View) => { if (focusBungalow) onClearFocus?.(); setPrefView(v) }
   const [currency, setCurrency] = usePref<'mzn' | 'eur'>('palmeiras_currency', 'mzn')
   const showEur = currency === 'eur'
   const rate = eurMznRate && eurMznRate > 0 ? eurMznRate : null
@@ -105,10 +113,16 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
       <div className="flex flex-wrap items-center gap-2">
         {toggle(view, [['timeline', '📅 Timeline'], ['table', '📋 Table']] as const, v => setView(v as View))}
         {toggle(currency, [['mzn', 'MZN'], ['eur', 'MZN + € equivalents']] as const, v => setCurrency(v as 'mzn' | 'eur'))}
+        {focusBungalow && (
+          <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-3 py-1 text-sm print:hidden">
+            🔎 {focusBungalow} only
+            <button type="button" onClick={onClearFocus} className="font-semibold hover:underline">Show all</button>
+          </span>
+        )}
       </div>
 
       {view === 'timeline' ? (<>
-        <PalmeirasTimeline input={input} statement={st} showEur={showEur} onAddRent={onAddRent} onPayRent={onPayRent} defaultRentMzn={defaultRentMzn} />
+        <PalmeirasTimeline input={input} statement={st} showEur={showEur} onAddRent={onAddRent} onPayRent={onPayRent} defaultRentMzn={defaultRentMzn} onOpenBooking={onOpenBooking} onlyBungalow={focusBungalow} />
 
         {/* Payments between us — in the table they are rows of their own */}
         <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">

@@ -13,8 +13,11 @@ import {
 } from './utils'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
+import { usePalmeirasSettlements } from '../../hooks/usePalmeirasSettlements'
+import { statementInputFromData } from './palmeirasUtils'
+import { buildStatement, openSummary, fmtMznExact } from '../../utils/palmeirasStatement'
 
-interface Props { data: SharedAccountingData; onOpenBooking?: (id: string) => void }
+interface Props { data: SharedAccountingData; onOpenBooking?: (id: string) => void; onOpenPalmeiras?: () => void }
 
 /** What the figures below cover. `all` is every row ever recorded — which is
  *  what this screen always showed, under a heading that said "season". */
@@ -36,7 +39,13 @@ function Bar({ value, max, color }: { value: number; max: number; color: string 
 
 // ────────────────────────────────────────────────────────────────────────────
 
-export default function AccountingDashboard({ data, onOpenBooking }: Props) {
+export default function AccountingDashboard({ data, onOpenBooking, onOpenPalmeiras }: Props) {
+  // 🌴 The Palmeiras account, all time (not the season): net and how long open.
+  const { settlements: palmSettlements, items: palmItems } = usePalmeirasSettlements()
+  const palm = useMemo(() => {
+    const st = buildStatement(statementInputFromData(data, palmSettlements, palmItems))
+    return { net: st.balanceMzn, open: openSummary(st) }
+  }, [data, palmSettlements, palmItems])
   const { lang } = useLanguage()
   const [showCollections, setShowCollections] = useState(false)
 
@@ -277,6 +286,25 @@ export default function AccountingDashboard({ data, onOpenBooking }: Props) {
           <p className={`text-xs mt-1 ${totalDue > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-gray-400 dark:text-gray-400'}`}>{i18n.accounting.dash_booking_balance_due[lang].replace('{count}', String(unpaidBookings.length)).replace('{s}', unpaidBookings.length !== 1 ? 's' : '')}</p>
         </div>
       </div>
+
+      {/* ── Palmeiras: one line, the detail is in its tab ── */}
+      <button type="button" onClick={onOpenPalmeiras} disabled={!onOpenPalmeiras}
+        className={`w-full text-left rounded-xl border px-5 py-3 flex flex-wrap items-center gap-x-4 gap-y-1 transition-colors ${
+          palm.open.since && palm.open.days > 60 ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 hover:bg-red-100 dark:hover:bg-red-950/50'
+          : palm.open.since ? 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900 hover:bg-orange-100 dark:hover:bg-orange-950/50'
+          : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700'}`}>
+        <span className="font-semibold text-gray-800 dark:text-gray-200">{i18n.accounting.dash_palm_title[lang]}</span>
+        <span className="text-sm text-gray-700 dark:text-gray-300">
+          {palm.net === null || Math.abs(palm.net) < 0.5 ? i18n.accounting.dash_palm_settled[lang]
+            : (palm.net > 0 ? i18n.accounting.dash_palm_net_them[lang] : i18n.accounting.dash_palm_net_us[lang]).replace('{amount}', fmtMznExact(Math.abs(palm.net)))}
+        </span>
+        {palm.open.since && (
+          <span className={`text-sm font-semibold ${palm.open.days > 60 ? 'text-red-700 dark:text-red-400' : 'text-orange-700 dark:text-orange-400'}`}>
+            {i18n.accounting.dash_palm_open[lang].replace('{date}', fmtDate(palm.open.since)).replace('{n}', String(palm.open.days))}
+          </span>
+        )}
+        {onOpenPalmeiras && <span className="ml-auto text-sm text-teal-700 dark:text-teal-400">→</span>}
+      </button>
 
       {/* ── Row 2: cost / margin KPIs ── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
