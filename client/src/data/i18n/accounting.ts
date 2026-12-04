@@ -449,6 +449,9 @@ export const accountingI18n = {
   ht_collapse_all:        { fr: 'Tout replier', en: 'Collapse all', es: 'Contraer todo' },
   ht_rentals_count:       { fr: '{n} loyer(s)', en: '{n} rental(s)', es: '{n} alquiler(es)' },
   ht_stays_count:         { fr: '{n} séjour(s)', en: '{n} stay(s)', es: '{n} estancia(s)' },
+  ht_add_rental:          { fr: 'Ajouter un loyer', en: 'Add rental', es: 'Añadir alquiler' },
+  ht_no_rent_since:       { fr: 'Pas de loyer depuis le {date}', en: 'No rent since {date}', es: 'Sin alquiler desde el {date}' },
+  ht_no_rent_recorded:    { fr: 'Aucun loyer saisi', en: 'No rent recorded', es: 'Ningún alquiler registrado' },
   ht_no_accommodations:   { fr: 'Aucun hébergement configuré. Ajoutez-les dans Management → Accommodations.', en: 'No accommodations configured. Add them in Management → Accommodations.', es: 'No hay alojamientos configurados. Añádelos en Gestión → Alojamientos.' },
 
   // ── EventsTab ─────────────────────────────────────────────────────────────

@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
-import type { SharedAccountingData } from './types'
+import type { SharedAccountingData, AccountingHandlers } from './types'
+import HouseRentalForm from './HouseRentalForm'
 import { countNights, getRoomNightlyRate, fmtEur, isRoomPaidToOwner } from './utils'
 import { fmtDate, todayISO } from '../../utils/dates'
 import { bungalowCostPerNight } from '../../utils/exchangeRates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 
-interface Props { data: SharedAccountingData }
+interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
 
-export default function HousesTab({ data }: Props) {
+export default function HousesTab({ data, handlers }: Props) {
   const { lang } = useLanguage()
   const { accommodations, rooms, houseRentals, bookingRooms, bookings, bookingRoomPrices, seasons } = data
 
@@ -25,6 +26,28 @@ export default function HousesTab({ data }: Props) {
     if (next.has(id)) next.delete(id); else next.add(id)
     return next
   })
+  // Inside an open house card, the stays sold to guests stay folded too (they
+  // run to dozens of lines a season); rent periods stay visible.
+  const [revenueOpen, setRevenueOpen] = useState<Set<string>>(new Set())
+  const toggleRevenue = (id: string) => setRevenueOpen(prev => {
+    const next = new Set(prev)
+    if (next.has(id)) next.delete(id); else next.add(id)
+    return next
+  })
+  const [addingFor,       setAddingFor]       = useState<string | null>(null)
+  const [editingRentalId, setEditingRentalId] = useState<string | null>(null)
+
+  // Active house with no rent period covering today → orange badge on the card.
+  // Looks at ALL periods (not the season filter): « since » = end of the last one.
+  const today = todayISO()
+  const rentGapFor = (houseId: string): { since: string | null } | null => {
+    const house = accommodations.find(a => a.id === houseId)
+    if (!house?.is_active) return null
+    const mine = houseRentals.filter(r => r.accommodation_id === houseId)
+    if (mine.some(r => r.start_date <= today && today < r.end_date)) return null
+    const past = mine.filter(r => r.end_date <= today).map(r => r.end_date).sort()
+    return { since: past.length ? past[past.length - 1] : null }
+  }
 
   // ── Per-house stats ────────────────────────────────────────────────────────
   const houseStats = useMemo(() => {
@@ -175,6 +198,8 @@ export default function HousesTab({ data }: Props) {
           <div className="space-y-4">
             {houseStats.map(({ house, rentals, totalRentalCost, bookingLines, totalRevenue, balance }) => {
               const isOpen = open.has(house.id)
+              const revOpen = revenueOpen.has(house.id)
+              const rentGap = rentGapFor(house.id)
               return (
               <div key={house.id} className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden">
                 <button type="button" onClick={() => toggle(house.id)} aria-expanded={isOpen}
@@ -186,6 +211,13 @@ export default function HousesTab({ data }: Props) {
                     <span className="text-xs text-gray-400 dark:text-gray-400">
                       {i18n.accounting.ht_rentals_count[lang].replace('{n}', String(rentals.length))} · {i18n.accounting.ht_stays_count[lang].replace('{n}', String(bookingLines.length))}
                     </span>
+                    {rentGap && (
+                      <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300">
+                        {rentGap.since
+                          ? i18n.accounting.ht_no_rent_since[lang].replace('{date}', fmtDate(rentGap.since))
+                          : i18n.accounting.ht_no_rent_recorded[lang]}
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-6 text-sm">
                     <span className="text-red-600 dark:text-red-400 font-medium">{i18n.accounting.ht_rent_label[lang]}: − {fmtEur(totalRentalCost)}</span>
@@ -195,12 +227,25 @@ export default function HousesTab({ data }: Props) {
                     </span>
                   </div>
                 </button>
-                {isOpen && <div className="grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-100 dark:divide-gray-800">
-                  {/* Rental periods */}
+                {isOpen && <div className="divide-y divide-gray-100 dark:divide-gray-800">
+                  {/* Rental periods (what we pay the owner) — full width, always shown */}
                   <div>
-                    <div className="px-4 py-3 border-b">
+                    <div className="px-4 py-3 border-b flex items-center justify-between gap-2">
                       <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{i18n.accounting.ht_rental_periods[lang]}</h4>
+                      {addingFor !== house.id && (
+                        <button type="button" onClick={() => { setAddingFor(house.id); setEditingRentalId(null) }}
+                          className="text-xs px-2.5 py-1 rounded-lg bg-blue-600 text-white hover:bg-blue-700 font-medium transition-colors">
+                          + {i18n.accounting.ht_add_rental[lang]}
+                        </button>
+                      )}
                     </div>
+                    {addingFor === house.id && (
+                      <div className="m-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl p-4">
+                        <HouseRentalForm houses={[house]} rentals={houseRentals}
+                          onSave={r => { handlers.addHouseRental(r); setAddingFor(null) }}
+                          onCancel={() => setAddingFor(null)} />
+                      </div>
+                    )}
                     {rentals.length === 0 ? (
                       <p className="px-4 py-6 text-gray-400 dark:text-gray-400 text-sm text-center">{i18n.accounting.ht_no_rental_periods[lang].replace('{season}', period === 'season' ? i18n.accounting.ht_this_season[lang] : '')}</p>
                     ) : (
@@ -211,27 +256,52 @@ export default function HousesTab({ data }: Props) {
                             <th className="px-2 sm:px-4 py-2 text-left text-xs font-semibold text-gray-500 dark:text-gray-400">{i18n.accounting.ht_to_col[lang]}</th>
                             <th className="px-2 sm:px-4 py-2 text-right text-xs font-semibold text-red-400 dark:text-red-300">{i18n.accounting.ht_cost_eur_col[lang]}</th>
                             <th className="px-2 sm:px-4 py-2 text-left text-xs font-semibold text-gray-400 dark:text-gray-400">{i18n.common.label_notes[lang]}</th>
+                            <th className="px-2 sm:px-4 py-2" />
                           </tr>
                         </thead>
                         <tbody>
-                          {[...rentals].sort((a, b) => b.start_date.localeCompare(a.start_date)).map(r => (
+                          {[...rentals].sort((a, b) => b.start_date.localeCompare(a.start_date)).map(r => editingRentalId === r.id ? (
+                            <tr key={r.id} className="border-b last:border-0">
+                              <td colSpan={5} className="p-3">
+                                <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl p-4">
+                                  <HouseRentalForm houses={[house]} rentals={houseRentals} initial={r}
+                                    onSave={u => { handlers.updateHouseRental(u); setEditingRentalId(null) }}
+                                    onCancel={() => setEditingRentalId(null)} />
+                                </div>
+                              </td>
+                            </tr>
+                          ) : (
                             <tr key={r.id} className="border-b last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800">
                               <td className="px-2 sm:px-4 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDate(r.start_date)}</td>
                               <td className="px-2 sm:px-4 py-2 text-gray-700 dark:text-gray-300 whitespace-nowrap">{fmtDate(r.end_date)}</td>
                               <td className="px-2 sm:px-4 py-2 text-right text-red-600 dark:text-red-400 font-medium">− {fmtEur(r.total_cost)}</td>
-                              <td className="px-2 sm:px-4 py-2 text-gray-400 dark:text-gray-400 text-xs truncate max-w-[120px]">{r.notes ?? ''}</td>
+                              <td className="px-2 sm:px-4 py-2 text-gray-400 dark:text-gray-400 text-xs truncate max-w-[220px]">{r.notes ?? ''}</td>
+                              <td className="px-2 sm:px-4 py-2 text-right whitespace-nowrap">
+                                <button type="button" onClick={() => { setEditingRentalId(r.id); setAddingFor(null) }} title={i18n.accounting.ex_edit_house_rental[lang]}
+                                  className="text-xs px-2 py-1 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors">
+                                  ✏️
+                                </button>
+                                <button type="button" onClick={() => handlers.deleteHouseRental(r.id)} title={i18n.accounting.ex_delete_house_rental[lang]}
+                                  className="ml-1 text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 transition-colors text-lg leading-none">×</button>
+                              </td>
                             </tr>
                           ))}
                         </tbody>
                       </table></div>
                     )}
                   </div>
-                  {/* Booking revenue */}
+                  {/* Booking revenue (stays sold to guests) — folded by default */}
                   <div>
-                    <div className="px-4 py-3 border-b">
-                      <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{i18n.accounting.ht_booking_revenue[lang]}</h4>
-                    </div>
-                    {bookingLines.length === 0 ? (
+                    <button type="button" onClick={() => toggleRevenue(house.id)} aria-expanded={revOpen}
+                      className={`w-full text-left px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-gray-50 dark:hover:bg-gray-800 ${revOpen ? 'border-b' : ''}`}>
+                      <span className="flex items-center gap-2">
+                        {chevron(revOpen)}
+                        <span className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{i18n.accounting.ht_booking_revenue[lang]}</span>
+                        <span className="text-xs text-gray-400 dark:text-gray-400">{i18n.accounting.ht_stays_count[lang].replace('{n}', String(bookingLines.length))}</span>
+                      </span>
+                      <span className="text-sm text-emerald-700 dark:text-emerald-400 font-medium">+ {fmtEur(totalRevenue)}</span>
+                    </button>
+                    {revOpen && (bookingLines.length === 0 ? (
                       <p className="px-4 py-6 text-gray-400 dark:text-gray-400 text-sm text-center">{i18n.accounting.ht_no_bookings[lang].replace('{season}', period === 'season' ? i18n.accounting.ht_this_season[lang] : '')}</p>
                     ) : (
                       <div className="overflow-x-auto"><table className="w-full text-sm">
@@ -256,7 +326,7 @@ export default function HousesTab({ data }: Props) {
                           ))}
                         </tbody>
                       </table></div>
-                    )}
+                    ))}
                   </div>
                 </div>}
               </div>

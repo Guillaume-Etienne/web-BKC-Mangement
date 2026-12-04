@@ -732,7 +732,7 @@ export default function AccountingPage({ onOpenBooking }: { onOpenBooking?: (id:
         {tab === 'dashboard'   && <AccountingDashboard data={sharedData} onOpenBooking={onOpenBooking} />}
         {tab === 'bookings'    && <BookingFinances     data={sharedData} handlers={handlers} focusBookingId={focusBookingId} onFocusDone={() => setFocusBookingId(null)} />}
         {tab === 'instructors' && <InstructorPayroll   data={sharedData} handlers={handlers} />}
-        {tab === 'houses'      && <HousesTab            data={sharedData} />}
+        {tab === 'houses'      && <HousesTab            data={sharedData} handlers={handlers} />}
         {tab === 'palmeiras'   && <PalmeirasTab        data={sharedData} handlers={handlers} />}
         {tab === 'agencies'    && <AgencyBillingTab    data={sharedData} onOpenInvoice={id => { setFocusBookingId(id); setTab('bookings') }} />}
         {tab === 'associates'  && <AssociatesTab       data={sharedData} handlers={handlers} onOpenBooking={onOpenBooking} />}
