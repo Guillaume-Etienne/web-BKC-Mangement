@@ -20,7 +20,10 @@ type HourLesson = Pick<Lesson, 'id' | 'date' | 'start_time' | 'duration_hours' |
 
 // Students: anon only gets identity (id, first/last name) from booking_participants,
 // and only those of THIS instructor's lessons (policy 2026-10-11).
-type Student = { id: string; first_name: string; last_name: string }
+type Student = { id: string; first_name: string; last_name: string | null }
+
+// « Alexandra null » (PROD 2026-12-04): a missing last name must not print as "null".
+const studentName = (g: Student) => [displayFirstName(g.first_name), g.last_name?.trim()].filter(Boolean).join(' ')
 
 // Outlook intentions assigned to THIS instructor (lesson_intents, policy 2026-10-16b): only
 // kite/wing rows, no notes, no rentals — those columns are not granted to anon.
@@ -305,7 +308,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
       m.set(l.id, (l.participant_ids ?? [])
         .map(pid => students.get(pid))
         .filter((g): g is Student => !!g)
-        .map(g => `${displayFirstName(g.first_name)} ${g.last_name}`.trim()))
+        .map(g => studentName(g)))
     }
     return m
   }, [lessons, students])
@@ -401,7 +404,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
       if (to < today || from > end) return []
       const done = doneBy.get(`${i.participant_id}|${i.kind}`) ?? 0
       const g = students.get(i.participant_id)
-      return [{ ...i, from, to, done, name: g ? `${displayFirstName(g.first_name)} ${g.last_name}`.trim() : '—' }]
+      return [{ ...i, from, to, done, name: g ? studentName(g) : '—' }]
     }).sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name))
     const sum = (k: 'kite' | 'wing') => rows.filter(r => r.kind === k).reduce((s, r) => s + (r.planned_hours ?? 0), 0)
     return { rows, kite: sum('kite'), wing: sum('wing') }
@@ -412,7 +415,7 @@ export default function InstructorSharePage({ instructorId }: Props) {
     if (!studentRows) return null
     const nameOf = (pid: string) => {
       const g = students.get(pid)
-      return g ? `${displayFirstName(g.first_name)} ${g.last_name}`.trim() : '—'
+      return g ? studentName(g) : '—'
     }
     return buildStudentCards(studentRows, lessons.map(l => ({
       id: l.id, date: l.date, start: l.start_time.slice(0, 5), end: addHours(l.start_time, l.duration_hours),
