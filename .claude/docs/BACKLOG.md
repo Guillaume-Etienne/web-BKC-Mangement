@@ -4,11 +4,11 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
-## 🚧 2026-12-04 — Matériel wing reclassé : catégorie `paddle` (**gui doit pousser, PUIS Claude passe `2026-12-04b` en PROD**)
+## ✅ Livré 2026-12-04 — Matériel wing reclassé : catégorie `paddle` (poussé, en ligne `e880e9f` ; `2026-12-04b` passée en PROD le 04/12 juste après, vérifiée en base)
 - Demande gui : les paddles servent de planche pour la wing (cours + location). `wing` = ailes seulement ; « Wing Foilboard Chinese » → `foilboard` ; Paddle 1/2 → `paddle` (🛶, « Paddle board »).
 - Listes : cours de wing = ailes / (foilboard + paddle) ; location Wing = pareil. Page Équipement : catégorie Paddle (filtres, icône, revenus) ; une aile ne se cherche plus que dans `kite_id` (vérifié PROD : historique déjà rangé ainsi). La fenêtre de modification ne proposait que 4 catégories → les 7, libellé traduit.
-- Migrations : `2026-12-04_equipment_category_paddle.sql` (enum) **TEST + PROD ✅** ; `2026-12-04b_equipment_reclassify_wing_boards.sql` (données) **TEST ✅, PROD ⏳ juste après le push** — avant, l'appli en ligne (ancien code : planches de wing = catégorie `wing`) perdrait la planche chinoise et les paddles dans les cours de wing ; après le push sans la migration, le nouveau code ne les verrait pas non plus → les deux d'affilée.
-- Build ✅, 1062 tests ✅. Pas vu à l'écran.
+- Migrations : `2026-12-04_equipment_category_paddle.sql` (enum) **TEST + PROD ✅** ; `2026-12-04b_equipment_reclassify_wing_boards.sql` (données) **TEST ✅, PROD ✅ (04/12, après le push)** — fait dans cet ordre car avant, l'appli en ligne (ancien code : planches de wing = catégorie `wing`) perdrait la planche chinoise et les paddles dans les cours de wing ; après le push sans la migration, le nouveau code ne les verrait pas non plus → les deux d'affilée.
+- Build ✅, 1062 tests ✅. Pas vu à l'écran. « Wing Foil Mast Javi » (un mât) reste en `foilboard` : décision gui 04/12.
 
 ## 🌴 2026-12-04 — Maisons + bungalows + compte Palmeiras « clair pour tout le monde » (décisions gui 03-04/12, RIEN codé)
 Contexte : le Palmeiras fait traîner les comptes ; en PROD **0 règlement, 0 commission réelle** saisis depuis sept. (2 loyers sept/oct, 5 séjours payés chez eux).
