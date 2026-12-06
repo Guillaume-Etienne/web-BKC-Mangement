@@ -4,6 +4,12 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✅ Livré 2026-12-06 — Supprimer une activité du Daily supprime ses factures (`2d804f8`, **à pousser**, pas vu à l'écran)
+- Bug (gui) : #049 Léna facturée 60 € pour un North Wind Spot du 04/12 annulé. Cause : la carte `day_activities` supprimée, ses `activity_bookings` restaient (FK `ON DELETE SET NULL`) → lignes orphelines facturées.
+- Données PROD : ligne `bf3aad0d…` supprimée (60 € client / 53,33 € coût). Seule orpheline depuis le 19/11 (avant, pas de lien carte→lignes : non vérifiable).
+- Code : `onDeleteActivity` (`PlanningView.tsx`) lit les lignes de la carte, demande confirmation (nb de résas + total €), supprime les lignes puis la carte (lignes d'abord : si ça échoue, rien n'a bougé). Avant : aucune confirmation du tout.
+- Reste : essai à l'écran (✕ sur une carte facturée, TEST).
+
 ## ✅ Livré 2026-12-04 — Matériel wing reclassé : catégorie `paddle` (poussé, en ligne `e880e9f` ; `2026-12-04b` passée en PROD le 04/12 juste après, vérifiée en base)
 - Demande gui : les paddles servent de planche pour la wing (cours + location). `wing` = ailes seulement ; « Wing Foilboard Chinese » → `foilboard` ; Paddle 1/2 → `paddle` (🛶, « Paddle board »).
 - Listes : cours de wing = ailes / (foilboard + paddle) ; location Wing = pareil. Page Équipement : catégorie Paddle (filtres, icône, revenus) ; une aile ne se cherche plus que dans `kite_id` (vérifié PROD : historique déjà rangé ainsi). La fenêtre de modification ne proposait que 4 catégories → les 7, libellé traduit.
@@ -139,7 +145,7 @@ Les guests trouvaient les liens partagés illisibles sur téléphone. Fait : **�
 - ✏️ d'une carte activité = même formulaire qu'à la création : nom, créneau, notes + « Bill to guests » (voyageurs, prix/pers., notre coût). Avant : nom/créneau/notes seulement.
 - Lien carte → factures : `activity_bookings.day_activity_id`. Enregistrer réécrit les lignes résa par résa (même id, prestataire gardé), en crée pour une nouvelle résa, supprime celles des résas retirées ; décocher retire l'activité des factures (avertissement affiché). Prix/pers. différents entre résas (ligne retouchée en compta) → avertissement, un seul prix appliqué.
 - Création : carte puis factures dans **un seul handler** (FK) — avant, 2 écritures parallèles.
-- Reste : essai à l'écran (✏️ sur « North Wind Spot » du 20/11). Non fait : supprimer la carte ne supprime toujours pas ses factures (inchangé).
+- Reste : essai à l'écran (✏️ sur « North Wind Spot » du 20/11). Supprimer une carte supprime maintenant ses factures (cf. « Livré 2026-12-06 »).
 
 ## ✅ Livré 2026-11-15 — Compteur d'usage gui/Teresa (`a6310a7`, **gui doit pousser** ; migration 15c passée TEST+PROD ✅, curl anon fermé)
 - Options → Database → **Usage** : pages + onglets ouverts par compte (`gui` / `teresa` = partie locale de l'email), filtre 7/30/90 j/tout. Ouvertures, pas temps passé ; pages partagées exclues.
