@@ -172,9 +172,14 @@ export default function ClientSharePage({ bookingNumber }: Props) {
   const [showGear, setShowGear] = useState(() => {
     try { return window.matchMedia('(min-width: 768px)').matches } catch { return true }
   })
-  // Day by day (2026-11-21): "By type" stays the default; both switches are
-  // remembered on the guest's device.
-  const [view, setViewState] = useState<'type' | 'day'>(() => readLocal('share_view') === 'day' ? 'day' : 'type')
+  // Day by day (2026-11-21): both switches are remembered on the guest's device.
+  // First visit: the diary on a phone (guests found the by-type tables unreadable
+  // there, 2026-12-06), the bill by type on a wide screen. A choice made once sticks.
+  const [view, setViewState] = useState<'type' | 'day'>(() => {
+    const saved = readLocal('share_view')
+    if (saved === 'day' || saved === 'type') return saved
+    try { return window.matchMedia('(min-width: 768px)').matches ? 'type' : 'day' } catch { return 'type' }
+  })
   const setView = (v: 'type' | 'day') => { setViewState(v); writeLocal('share_view', v) }
   const [showPrices, setShowPricesState] = useState(() => readLocal('share_prices') !== 'off')
   const setShowPrices = (on: boolean) => { setShowPricesState(on); writeLocal('share_prices', on ? 'on' : 'off') }
@@ -535,7 +540,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
     if (coveredByAgency(l)) {
       // Listed, so they see the hours they took — at no charge.
       for (const pid of ours) {
-        splitItems.push({ category: 'lessons', date: l.date, label: `${label} ${t('agency_package_line').replace('{agency}', agencyName)}`, gear: lessonGear_(l.id), amount: 0, beneficiaries: [pid], covered: true, hours: l.duration_hours })
+        splitItems.push({ category: 'lessons', date: l.date, label, gear: lessonGear_(l.id), amount: 0, beneficiaries: [pid], covered: true, hours: l.duration_hours })
       }
       continue
     }
@@ -680,7 +685,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
 
         {view === 'day' ? (
           <DayByDayView
-            journal={buildDayJournal(splitItems, participantIds, booking.check_in, booking.check_out, today)}
+            journal={buildDayJournal(splitItems, participantIds, booking.check_out, today)}
             counts={countPerPerson(splitItems, participantIds, today)}
             names={firstNames}
             showPrices={showPrices}
@@ -688,7 +693,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
             fmtDay={fmtDay}
             fmtNum={fmtNum}
             labels={{
-              wholeStay: t('split_whole_stay'), nothing: t('day_nothing'), everyone: t('day_everyone'),
+              wholeStay: t('split_whole_stay'), everyone: t('day_everyone'),
               notStarted: t('day_not_started'), laterOne: t('day_later_one'), laterMany: t('day_later_many'),
               countTitle: t('count_title'), countHours: t('count_hours'), countDay: t('count_day'), countDays: t('count_days'),
               included: t('included'),

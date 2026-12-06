@@ -6,13 +6,15 @@
 //   · it stops at TODAY (gui): later days are mostly empty — lessons are
 //     entered the day before — so what is already booked after today is only
 //     counted, not laid out;
-//   · days with nothing on them are kept: a windless day is part of the story;
+//   · days with nothing on them are NOT laid out (gui, 2026-12-06: on a phone a
+//     run of "nothing" cards buried the days that matter — this reverses the
+//     2026-11-21 choice to keep them);
+//   · the same meal for several travellers is one line for all of them;
 //   · an item naming nobody of this booking (a taxi, an unassigned rental) goes
 //     to "the whole group" — the same reading as the split, which shares it out
 //     equally;
 //   · undated items (the room, center access) sit apart, as "whole stay".
 
-import { addDaysISO } from './dates'
 import { SPLIT_CATEGORY_ORDER, type SplitItem } from './perPersonSplit'
 
 export interface JournalGroup {
@@ -31,7 +33,7 @@ export interface DayJournal {
   /** Undated items: the room, center access. */
   stay: SplitItem[]
   stayTotal: number
-  /** One entry per day, oldest first, empty days included. */
+  /** One entry per day that has something on it, oldest first. */
   days: JournalDay[]
   /** What is booked after the last day shown. */
   later: { count: number; total: number }
@@ -51,10 +53,27 @@ function whoOf(item: SplitItem, people: readonly string[]): string[] {
   return who
 }
 
+/** The same dish for several travellers, each billed on their own line, becomes
+ *  one line for all of them (amounts added) — "Braai ×2" rather than two "Braai"
+ *  under two names. Dining only: two separate lessons or rentals stay apart. */
+function mergeSameMeals(items: readonly SplitItem[]): SplitItem[] {
+  const merged = new Map<string, SplitItem>()
+  const out: SplitItem[] = []
+  for (const i of items) {
+    if (i.category !== 'dining' || i.beneficiaries.length !== 1) { out.push(i); continue }
+    const key = `${i.label}|${i.amount}|${i.covered ?? false}`
+    const seen = merged.get(key)
+    if (!seen) { merged.set(key, i); out.push(i); continue }
+    const combined = { ...seen, amount: sumCents([seen.amount, i.amount]), beneficiaries: [...seen.beneficiaries, ...i.beneficiaries] }
+    merged.set(key, combined)
+    out[out.indexOf(seen)] = combined
+  }
+  return out
+}
+
 export function buildDayJournal(
   items: readonly SplitItem[],
   participantIds: readonly string[],
-  checkIn: string,
   checkOut: string,
   today: string,
 ): DayJournal {
@@ -66,13 +85,12 @@ export function buildDayJournal(
   const shown = dated.filter(i => i.date <= last)
   const after = dated.filter(i => i.date > last)
 
-  // Every day from arrival to the last one shown, plus any earlier date an
-  // item carries (an airport pick-up the night before arrival).
+  // Only the days that carry something — an airport pick-up the night before
+  // arrival included.
   const dates = new Set(shown.map(i => i.date))
-  for (let d = checkIn; d && d <= last; d = addDaysISO(d, 1)) dates.add(d)
 
   const days = [...dates].sort().map(date => {
-    const own = shown.filter(i => i.date === date)
+    const own = mergeSameMeals(shown.filter(i => i.date === date))
     const byWho = new Map<string, JournalGroup>()
     for (const item of own) {
       const who = whoOf(item, people)

@@ -7,16 +7,39 @@ const item = (over: Partial<SplitItem>): SplitItem => ({
 })
 
 describe('buildDayJournal', () => {
-  it('lays out every day from arrival to today, empty ones included', () => {
-    const j = buildDayJournal([item({ date: '2026-11-11', amount: 10 })], ['a', 'b'], '2026-11-10', '2026-11-20', '2026-11-13')
-    expect(j.days.map(d => d.date)).toEqual(['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13'])
-    expect(j.days[0].groups).toEqual([])
-    expect(j.days[1].total).toBe(10)
+  it('lays out only the days that have something on them', () => {
+    const j = buildDayJournal([
+      item({ date: '2026-11-11', amount: 10 }),
+      item({ date: '2026-11-13', amount: 5 }),
+    ], ['a', 'b'], '2026-11-20', '2026-11-14')
+    expect(j.days.map(d => d.date)).toEqual(['2026-11-11', '2026-11-13'])
+    expect(j.days[0].total).toBe(10)
   })
 
-  it('stops at check-out when the stay is over', () => {
-    const j = buildDayJournal([], ['a'], '2026-11-10', '2026-11-12', '2026-11-30')
-    expect(j.days.map(d => d.date)).toEqual(['2026-11-10', '2026-11-11', '2026-11-12'])
+  it('has no day at all for a stay with nothing dated', () => {
+    expect(buildDayJournal([], ['a'], '2026-11-12', '2026-11-30').days).toEqual([])
+  })
+
+  it('merges the same meal of several travellers into one line for all of them', () => {
+    const meal = (who: string, amount = 12) => item({ category: 'dining', label: 'Braai', amount, beneficiaries: [who] })
+    const j = buildDayJournal([meal('a'), meal('b'), meal('c', 8)], ['a', 'b', 'c'], '2026-11-30', '2026-11-30')
+    const groups = j.days[0].groups
+    expect(groups.map(g => g.who)).toEqual([['c'], ['a', 'b']])
+    expect(groups[1].items).toHaveLength(1)
+    expect(groups[1].items[0].amount).toBe(24)
+    expect(j.days[0].total).toBe(32)
+  })
+
+  it('does not merge two lessons, even identical ones', () => {
+    const lesson = (who: string) => item({ category: 'lessons', label: 'Lesson 1h', amount: 50, beneficiaries: [who] })
+    const j = buildDayJournal([lesson('a'), lesson('b')], ['a', 'b', 'c'], '2026-11-30', '2026-11-30')
+    expect(j.days[0].groups.map(g => g.who)).toEqual([['a'], ['b']])
+  })
+
+  it('a meal for the whole booking reads as the whole group', () => {
+    const meal = (who: string) => item({ category: 'dining', label: 'Braai', amount: 12, beneficiaries: [who] })
+    const j = buildDayJournal([meal('a'), meal('b')], ['a', 'b'], '2026-11-30', '2026-11-30')
+    expect(j.days[0].groups.map(g => g.who)).toEqual([[]])
   })
 
   it('counts what is booked after today instead of showing it', () => {
@@ -24,19 +47,19 @@ describe('buildDayJournal', () => {
       item({ date: '2026-11-12', amount: 50 }),
       item({ date: '2026-11-15', amount: 120 }),
       item({ date: '2026-11-18', amount: 30 }),
-    ], ['a'], '2026-11-10', '2026-11-20', '2026-11-12')
+    ], ['a'], '2026-11-20', '2026-11-12')
     expect(j.days.at(-1)!.date).toBe('2026-11-12')
     expect(j.later).toEqual({ count: 2, total: 150 })
   })
 
   it('shows nothing day by day before arrival, and counts everything as later', () => {
-    const j = buildDayJournal([item({ date: '2026-12-02', amount: 60 })], ['a'], '2026-12-01', '2026-12-08', '2026-11-21')
+    const j = buildDayJournal([item({ date: '2026-12-02', amount: 60 })], ['a'], '2026-12-08', '2026-11-21')
     expect(j.days).toEqual([])
     expect(j.later.count).toBe(1)
   })
 
   it('keeps a day before arrival when an item carries it (pick-up the night before)', () => {
-    const j = buildDayJournal([item({ date: '2026-11-09', category: 'taxis', amount: 40 })], ['a'], '2026-11-10', '2026-11-11', '2026-11-30')
+    const j = buildDayJournal([item({ date: '2026-11-09', category: 'taxis', amount: 40 })], ['a'], '2026-11-11', '2026-11-30')
     expect(j.days[0].date).toBe('2026-11-09')
   })
 
@@ -44,7 +67,7 @@ describe('buildDayJournal', () => {
     const j = buildDayJournal([
       item({ date: null, category: 'accommodation', amount: 700 }),
       item({ date: null, category: 'center_access', amount: 49 }),
-    ], ['a'], '2026-11-10', '2026-11-11', '2026-11-30')
+    ], ['a'], '2026-11-11', '2026-11-30')
     expect(j.stay.map(i => i.category)).toEqual(['accommodation', 'center_access'])
     expect(j.stayTotal).toBe(749)
   })
@@ -55,7 +78,7 @@ describe('buildDayJournal', () => {
       item({ label: 'pair', beneficiaries: ['b', 'a'] }),
       item({ label: 'b', beneficiaries: ['b'] }),
       item({ label: 'a', beneficiaries: ['a'] }),
-    ], ['a', 'b', 'c'], '2026-11-10', '2026-11-10', '2026-11-30')
+    ], ['a', 'b', 'c'], '2026-11-10', '2026-11-30')
     expect(j.days[0].groups.map(g => g.who)).toEqual([['a'], ['b'], ['a', 'b'], []])
   })
 
@@ -63,13 +86,13 @@ describe('buildDayJournal', () => {
     const j = buildDayJournal([
       item({ label: 'all', beneficiaries: ['a', 'b'] }),
       item({ label: 'stranger', beneficiaries: ['zz'] }),
-    ], ['a', 'b'], '2026-11-10', '2026-11-10', '2026-11-30')
+    ], ['a', 'b'], '2026-11-10', '2026-11-30')
     expect(j.days[0].groups).toHaveLength(1)
     expect(j.days[0].groups[0].who).toEqual([])
   })
 
   it('gives an unassigned item to the only traveller of a booking of one', () => {
-    const j = buildDayJournal([item({ category: 'rentals' })], ['a'], '2026-11-10', '2026-11-10', '2026-11-30')
+    const j = buildDayJournal([item({ category: 'rentals' })], ['a'], '2026-11-10', '2026-11-30')
     expect(j.days[0].groups[0].who).toEqual(['a'])
   })
 
@@ -77,7 +100,7 @@ describe('buildDayJournal', () => {
     const j = buildDayJournal([
       item({ category: 'rentals', amount: 0.1, beneficiaries: ['a'] }),
       item({ category: 'lessons', amount: 0.2, beneficiaries: ['a'] }),
-    ], ['a', 'b'], '2026-11-10', '2026-11-10', '2026-11-30')
+    ], ['a', 'b'], '2026-11-10', '2026-11-30')
     expect(j.days[0].groups[0].items.map(i => i.category)).toEqual(['lessons', 'rentals'])
     expect(j.days[0].total).toBe(0.3)
   })

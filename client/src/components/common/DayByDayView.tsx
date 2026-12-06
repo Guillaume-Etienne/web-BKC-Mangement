@@ -2,13 +2,12 @@ import type { DayJournal, PersonCount } from '../../utils/dayJournal'
 import type { SplitCategory, SplitItem } from '../../utils/perPersonSplit'
 
 // "Day by day" (2026-11-21) — the guest's share page as a diary: one card per
-// day up to today, who did what inside it. Display only: the journal comes from
+// day up to today that has something on it, who did what inside it. Display only: the journal comes from
 // utils/dayJournal, built on the same items as the per-person split. Texts come
 // in as props (the share page has its own i18n).
 
 export interface DayByDayLabels {
   wholeStay: string
-  nothing: string
   everyone: string
   notStarted: string
   /** "1 more item booked after today…" */
@@ -106,22 +105,18 @@ export function DayByDayView({ journal, counts, names, showPrices, labels, fmtEu
         <section key={day.date} className={card}>
           <div className={head}>
             <span className="font-semibold text-gray-800 dark:text-gray-200 first-letter:uppercase">{fmtDay(day.date)}</span>
-            {showPrices && day.groups.length > 0 && (
+            {showPrices && (
               <span className="font-semibold text-gray-800 dark:text-gray-200">{fmtEur(day.total)}</span>
             )}
           </div>
-          {day.groups.length === 0 ? (
-            <p className="px-4 sm:px-5 py-2 text-sm text-gray-400 dark:text-gray-500 italic">{labels.nothing}</p>
-          ) : (
-            <div className="px-4 sm:px-5 py-2 space-y-2 text-sm">
-              {day.groups.map(g => (
-                <div key={g.who.join('|') || 'all'} className="sm:flex sm:gap-4">
-                  <p className="sm:w-32 sm:shrink-0 text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 sm:pt-0.5">{who(g.who)}</p>
-                  <ul className="flex-1">{g.items.map(line)}</ul>
-                </div>
-              ))}
-            </div>
-          )}
+          <div className="px-4 sm:px-5 py-2 space-y-2 text-sm">
+            {day.groups.map(g => (
+              <div key={g.who.join('|') || 'all'} className="sm:flex sm:gap-4">
+                <p className="sm:w-32 sm:shrink-0 text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 sm:pt-0.5">{who(g.who)}</p>
+                <ul className="flex-1">{g.items.map(line)}</ul>
+              </div>
+            ))}
+          </div>
         </section>
       ))}
 

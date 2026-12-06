@@ -10,5 +10,6 @@ export function splitName(full: string): { first: string; last: string } {
  *  pages show just the first one ("Kajsa Lisa Kristina" → "Kajsa", "Jean-Pierre"
  *  stays whole). Display only — the full value stays in the database. */
 export function displayFirstName(first: string | null | undefined): string {
-  return (first ?? '').trim().split(/\s+/)[0] ?? ''
+  // Commas too: "Loic, Guy, Michel" is how some passports get typed — not "Loic,".
+  return (first ?? '').trim().split(/[\s,;]+/)[0] ?? ''
 }
