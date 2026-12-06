@@ -117,15 +117,10 @@ recréé à chaque rendu du parent et re-déclencherait le fetch en boucle.
 | Hook | Table | Order | Retourne |
 |------|-------|-------|---------|
 | `useTaxiDrivers()` | `taxi_drivers` | `name` | `QueryState<TaxiDriver>` |
-| `useTaxiTrips()` | `taxi_trips` | date DESC | `TaxiTripsState` (spécial) |
+| `useTaxiTrips()` | `taxi_trips` | date DESC | `QueryState<TaxiTrip>` via `useTable` (cache de session + realtime) |
 
-**`TaxiTripsState`** (retour pour `useTaxiTrips`) :
-| Field | Type | Notes |
-|-------|------|-------|
-| data | TaxiTrip[] | Mapping direct du row Supabase (pas de normalisation) |
-| loading | boolean | |
-| error | string \| null | |
-| refresh | () => void | |
+`TaxiTripsState` = alias de `QueryState<TaxiTrip>`. Jusqu'au 2026-12-06 c'était un fetch maison sans cache
+ni realtime : la page Taxis repartait de « Loading… » à chaque visite (`6e4747e`).
 
 > Mai 2026 : `normalizeTrip` (fallback legacy) et le flag `schemaOutdated` ont été supprimés — la DB est à jour, `select('*')` cast directement en `TaxiTrip`.
 
