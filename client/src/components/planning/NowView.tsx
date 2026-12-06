@@ -7,7 +7,7 @@ import { eventCost, eventDailyContribution, eventExpenseDescription, eventHeadco
 import { todayISO, fmtDate } from '../../utils/dates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
-import { notifyError } from '../../lib/notify'
+import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -255,7 +255,9 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
   const activeEvent = useMemo(() => events.find(e => e.id === activeId) ?? null, [events, activeId])
 
   // ── Auto-detect present guests ────────────────────────────────────
-  const buildAttendees = useCallback((): EventAttendee[] => {
+  // `date` = the evening of the meal: someone checking in that day is there,
+  // someone checking out that day is gone.
+  const buildAttendees = useCallback((date: string = today): EventAttendee[] => {
     const list: EventAttendee[] = []
     for (const inst of instructors) {
       if (!presence[inst.id]) continue
@@ -267,7 +269,7 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
     }
     for (const b of bookings) {
       if (b.status === 'cancelled') continue
-      if (b.check_in > today || b.check_out <= today) continue
+      if (b.check_in > date || b.check_out <= date) continue
       const roomLabel = getRoomLabel(b.id, bookingRooms, rooms, accommodations)
       const bParts = bookingParticipants.filter(p => p.booking_id === b.id)
       const people = bParts.length > 0
@@ -386,6 +388,23 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
     }
     updateEvent({ attendees: [...activeEvent.attendees, a] })
     setExtraName('')
+  }
+
+  // The list is filled once, when the event is created, with the guests of THAT day.
+  // An event created the day after, or a stay extended later, leaves people out:
+  // this adds the guests staying on the event's own date who are not listed yet
+  // (never removes anyone, never touches the instructors).
+  const addStayingGuests = () => {
+    if (!activeEvent) return
+    const listed = new Set(activeEvent.attendees.map(a => a.person_id))
+    const missing = buildAttendees(activeEvent.date)
+      .filter(a => a.person_type === 'participant' && !listed.has(a.person_id))
+    if (missing.length === 0) {
+      notifyInfo(i18n.planning.msg_no_missing_guests[lang])
+      return
+    }
+    updateEvent({ attendees: [...activeEvent.attendees, ...missing] })
+    notifyInfo(`${missing.length} ${i18n.planning.msg_guests_added[lang]}: ${missing.map(a => a.person_name).join(', ')}`)
   }
 
   const saveEvent = useCallback(async (id: string) => {
@@ -744,6 +763,9 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
                 className="px-4 py-1.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm rounded font-medium disabled:opacity-40"
               >+ Add</button>
             </div>
+            <button onClick={addStayingGuests}
+              className="mt-2 w-full sm:w-auto px-4 py-1.5 border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 text-sm rounded"
+            >{i18n.planning.btn_add_staying_guests[lang]} ({fmtDate(activeEvent.date)})</button>
           </div>
         </div>
       )}
