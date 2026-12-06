@@ -55,7 +55,7 @@ export function DayByDayView({ journal, counts, names, showPrices, labels, fmtEu
       {showPrices && (
         <span className="whitespace-nowrap text-gray-600 dark:text-gray-400">
           {item.covered
-            ? <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400">{labels.included}</span>
+            ? <span className="text-sm font-medium text-indigo-700 dark:text-indigo-400">{labels.included}</span>
             : fmtEur(item.amount)}
         </span>
       )}
@@ -70,7 +70,7 @@ export function DayByDayView({ journal, counts, names, showPrices, labels, fmtEu
     <div className="space-y-3">
       {counts.length > 0 && (
         <section className={`${card} px-4 sm:px-5 py-3`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1.5">{labels.countTitle}</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1.5">{labels.countTitle}</p>
           <ul className="space-y-1 text-sm">
             {counts.map(c => (
               <li key={c.participantId} className="flex flex-wrap gap-x-2">
@@ -112,7 +112,7 @@ export function DayByDayView({ journal, counts, names, showPrices, labels, fmtEu
           <div className="px-4 sm:px-5 py-2 space-y-2 text-sm">
             {day.groups.map(g => (
               <div key={g.who.join('|') || 'all'} className="sm:flex sm:gap-4">
-                <p className="sm:w-32 sm:shrink-0 text-xs sm:text-sm font-medium text-blue-600 dark:text-blue-400 sm:pt-0.5">{who(g.who)}</p>
+                <p className="sm:w-32 sm:shrink-0 text-sm font-semibold text-blue-700 dark:text-blue-400 sm:pt-0.5">{who(g.who)}</p>
                 <ul className="flex-1">{g.items.map(line)}</ul>
               </div>
             ))}

@@ -73,4 +73,10 @@ dialog::backdrop {
     text-align: left;
     flex-shrink: 0;
   }
+  /* The guests' share page (2026-12-06): labels at 60 % opacity and 12 px were
+     unreadable outdoors on a phone — a bit larger and darker there only. */
+  .share-readable table.stack-mobile td[data-label]::before {
+    font-size: 0.8125rem;
+    opacity: 0.8;
+  }
 }

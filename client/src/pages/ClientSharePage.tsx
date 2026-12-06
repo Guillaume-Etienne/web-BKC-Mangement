@@ -593,7 +593,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
   const fmtNum = (n: number) => n.toLocaleString(localeTag(lang), { maximumFractionDigits: 1 })
   const viewButton = (value: 'type' | 'day', label: string) => (
     <button type="button" aria-pressed={view === value} onClick={() => setView(value)}
-      className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${view === value
+      className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${view === value
         ? 'bg-blue-600 text-white'
         : 'text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'}`}>
       {label}
@@ -601,7 +601,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
   )
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950">
+    <div className="share-readable min-h-screen bg-gray-50 dark:bg-gray-950">
 
       {/* Header */}
       <div className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800 px-4 py-3 flex items-center justify-between">
@@ -678,7 +678,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
         {agencyPkg && (
           <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-900 px-5 py-4 space-y-3">
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              🤝 {t('agency_arranged')} <span className="font-semibold text-gray-800 dark:text-gray-200">{agencyPkg.agency_name}</span>.
+              🤝 {t('agency_arranged')} <span className="font-semibold text-gray-800 dark:text-gray-200">{agencyPkg.agency_name}</span>.{' '}
               {t('agency_not_charged')}
             </p>
             {pool && <AgencyHoursGauge pool={pool} agencyName={agencyPkg.agency_name} />}
@@ -781,12 +781,12 @@ export default function ClientSharePage({ bookingNumber }: Props) {
                   <tr key={r.id} className="border-b border-gray-50 dark:border-gray-800">
                     <td data-label={t('col_date')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{formatDate(r.date)}</td>
                     <td data-label={t('col_type')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400 "><div>{t(`lesson_${r.type}` as ShareKey)}<GearTag text={r.gear} block /></div></td>
-                    <td data-label={t('col_guest')} className="px-2.5 sm:px-5 py-3 text-blue-500 dark:text-blue-400 text-xs">{r.guests}</td>
+                    <td data-label={t('col_guest')} className="px-2.5 sm:px-5 py-3 text-blue-700 dark:text-blue-400 text-sm">{r.guests}</td>
                     <td data-label={t('col_duration')} className="px-2.5 sm:px-5 py-3 text-right text-gray-600 dark:text-gray-400">{r.duration}h</td>
                     <td data-label={t('col_instructor')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400">{r.instructor}</td>
                     <td data-label={t('col_total')} className="px-2.5 sm:px-5 py-3 text-right font-semibold text-gray-800 dark:text-gray-200">
                       {r.total == null
-                        ? <span className="text-xs font-medium text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{t('in_package')}</span>
+                        ? <span className="text-sm font-medium text-indigo-700 dark:text-indigo-400 whitespace-nowrap">{t('in_package')}</span>
                         : fmtEur(r.total)}
                     </td>
                   </tr>
@@ -818,12 +818,12 @@ export default function ClientSharePage({ bookingNumber }: Props) {
                 {rentals.map(r => (
                   <tr key={r.id} className="border-b border-gray-50 dark:border-gray-800">
                     <td data-label={t('col_date')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{formatDate(r.date)}</td>
-                    <td data-label={t('col_guest')} className="px-2.5 sm:px-5 py-3 text-blue-500 dark:text-blue-400 text-xs">{r.participant_id ? partName(r.participant_id) ?? '' : ''}</td>
+                    <td data-label={t('col_guest')} className="px-2.5 sm:px-5 py-3 text-blue-700 dark:text-blue-400 text-sm">{r.participant_id ? partName(r.participant_id) ?? '' : ''}</td>
                     <td data-label={t('col_item')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400">
                       {/* One wrapper: on a phone the cell is a flex row, and loose pieces would split into columns */}
                       <div>
                         {t(rentalKey(r))} · {t(`slot_${r.slot}` as ShareKey)}<GearTag text={rentalGear(r)} />
-                        {r.client_note && <div className="text-xs text-gray-400 dark:text-gray-500">{r.client_note}</div>}
+                        {r.client_note && <div className="text-sm text-gray-500 dark:text-gray-400">{r.client_note}</div>}
                       </div>
                     </td>
                     <td data-label={t('col_price')} className="px-2.5 sm:px-5 py-3 text-right font-semibold text-gray-800 dark:text-gray-200">
@@ -935,7 +935,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
                   <tr key={r.id} className="border-b border-gray-50 dark:border-gray-800">
                     <td data-label={t('col_date')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400 whitespace-nowrap">{formatDate(r.date)}</td>
                     <td data-label={t('col_activity')} className="px-2.5 sm:px-5 py-3 text-gray-600 dark:text-gray-400">{r.label}</td>
-                    <td data-label={t('col_guests')} className="px-2.5 sm:px-5 py-3 text-blue-500 dark:text-blue-400 text-xs">{r.guests}</td>
+                    <td data-label={t('col_guests')} className="px-2.5 sm:px-5 py-3 text-blue-700 dark:text-blue-400 text-sm">{r.guests}</td>
                     <td data-label={t('col_total')} className="px-2.5 sm:px-5 py-3 text-right font-semibold text-gray-800 dark:text-gray-200">{fmtEur(r.total)}</td>
                   </tr>
                 ))}
