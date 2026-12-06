@@ -33,7 +33,10 @@ describe('tableCache', () => {
     expect(writtenTable(`${REST}/payments?id=eq.1`, 'DELETE')).toBe('payments')
     expect(writtenTable(`${REST}/payments?select=*`, 'GET')).toBeNull()
     expect(writtenTable(`${REST}/payments?select=*`, undefined)).toBeNull()
-    expect(writtenTable(`${REST}/rpc/get_db_stats`, 'POST')).toBe('*')
+    expect(writtenTable(`${REST}/rpc/manager_assign_driver`, 'POST')).toBe('*')
+    expect(writtenTable(`${REST}/rpc/get_db_stats`, 'POST')).toBeNull()
+    expect(writtenTable(`${REST}/rpc/palmeiras_open_since`, 'POST')).toBeNull()
+    expect(writtenTable(`${REST}/rpc/track_page_views`, 'POST')).toBe('page_views')
     expect(writtenTable('https://x.supabase.co/functions/v1/send-email', 'POST')).toBe('*')
     expect(writtenTable('https://x.supabase.co/auth/v1/token', 'POST')).toBeNull()
   })
@@ -53,6 +56,16 @@ describe('tableCache', () => {
     invalidateForRequest('https://x.supabase.co/functions/v1/send-email', 'POST')
     expect(getCached(cacheKey('payments', '*'))).toBeUndefined()
     expect(getCached(cacheKey('lessons', '*'))).toBeUndefined()
+  })
+
+  it('a read-only RPC keeps the cache (Home calls one on every navigation)', () => {
+    const k = cacheKey('taxi_trips', '*', 'date', false)
+    setCached(k, [{ id: 1 }])
+    const before = readGeneration('taxi_trips')
+    invalidateForRequest(`${REST}/rpc/palmeiras_open_since`, 'POST')
+    invalidateForRequest(`${REST}/rpc/track_page_views`, 'POST')
+    expect(getCached(k)).toEqual([{ id: 1 }])
+    expect(readGeneration('taxi_trips')).toBe(before)
   })
 
   it('tells a read that a write landed while it was in flight', () => {

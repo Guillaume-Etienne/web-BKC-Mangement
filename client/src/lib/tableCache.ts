@@ -57,16 +57,32 @@ export function clearTableCache(): void {
   globalGen++
 }
 
-/** The table a write request touches, `'*'` for an RPC or an Edge Function
- *  (either may write anything — send-email logs to email_logs), or null when it
- *  is not a write. */
+/** RPCs the admin app calls whose writes are known: null = reads only (STABLE
+ *  in SQL), a name = the one table it writes. supabase-js POSTs every RPC, so
+ *  without this list each one counted as "may have written anything" and
+ *  emptied the whole cache. Since 2026-12-04 the Home page calls
+ *  palmeiras_open_since on every navigation: every page reloaded from scratch,
+ *  "Loading…" included (found 2026-12-06 on the Taxis page). An RPC missing
+ *  from here keeps the safe default, '*'. */
+const RPC_WRITES: Record<string, string | null> = {
+  palmeiras_open_since: null,
+  get_page_usage: null,
+  get_db_stats: null, // VOLATILE in SQL but only reads catalog sizes
+  track_page_views: 'page_views',
+}
+
+/** The table a write request touches, `'*'` for an Edge Function or an RPC not
+ *  in RPC_WRITES (either may write anything — send-email logs to email_logs),
+ *  or null when it is not a write. */
 export function writtenTable(url: string, method: string | undefined): string | null {
   const m = (method ?? 'GET').toUpperCase()
   if (m === 'GET' || m === 'HEAD') return null
   if (url.includes('/functions/v1/')) return '*'
-  const match = url.match(/\/rest\/v1\/([^/?#]+)/)
+  const match = url.match(/\/rest\/v1\/([^/?#]+)(?:\/([^/?#]+))?/)
   if (!match) return null
-  return match[1] === 'rpc' ? '*' : decodeURIComponent(match[1])
+  if (match[1] !== 'rpc') return decodeURIComponent(match[1])
+  const fn = match[2] ? decodeURIComponent(match[2]) : ''
+  return fn in RPC_WRITES ? RPC_WRITES[fn] : '*'
 }
 
 /** Called around every Supabase request (lib/loadingTracker.ts). */
