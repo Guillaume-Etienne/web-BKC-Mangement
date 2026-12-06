@@ -658,6 +658,22 @@ export default function ClientSharePage({ bookingNumber }: Props) {
           </div>
         </div>
 
+        {/* Balance at a glance (2026-12-06): on a phone it sat at the very bottom of a
+            long page. Not shown while a load failed — a partial balance would lie. */}
+        {!loadFailed && (
+          <button type="button" onClick={() => document.getElementById('balance')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="w-full flex items-center justify-between gap-3 bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 px-5 py-3 text-left">
+            <span className="text-sm font-medium text-gray-600 dark:text-gray-400">💰 {t('balance')}</span>
+            {balance === 0 ? (
+              <span className="font-bold text-green-600 dark:text-green-400">€0 ✓</span>
+            ) : balance > 0 ? (
+              <span className="font-bold text-red-600 dark:text-red-400">{fmtEur(balance)} {t('due')} ↓</span>
+            ) : (
+              <span className="font-bold text-blue-600 dark:text-blue-400">{fmtEur(Math.abs(balance))} {t('credit')} ↓</span>
+            )}
+          </button>
+        )}
+
         {/* Agency package (2026-10-24) */}
         {agencyPkg && (
           <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-900 px-5 py-4 space-y-3">
@@ -1075,7 +1091,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
         </section>
 
         {/* Balance */}
-        <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
+        <section id="balance" className="scroll-mt-4 bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800">
             <h2 className="font-semibold text-gray-800 dark:text-gray-200">💰 {t('sec_balance')}</h2>
           </div>
