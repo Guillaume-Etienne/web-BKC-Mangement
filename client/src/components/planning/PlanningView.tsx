@@ -865,14 +865,39 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
     }
   }, [])
 
+  // Deleting a card must take its bills with it: the FK is ON DELETE SET NULL, so
+  // the rows would survive, orphaned, and the guests would still be charged for
+  // an activity that no longer exists. Rows first (if that fails, nothing changed),
+  // then the card.
   const onDeleteActivity = useCallback(async (id: string) => {
+    const { data: billed, error: readError } = await supabase.from('activity_bookings')
+      .select('id, booking_id, nb_persons, price_client').eq('day_activity_id', id)
+    if (readError) {
+      notifyError('Could not check the guests’ bills, the activity was NOT deleted.\n\n' + readError.message)
+      return
+    }
+    const rows = billed ?? []
+    const bookings = new Set(rows.map(r => r.booking_id)).size
+    const total = rows.reduce((s, r) => s + Number(r.price_client ?? 0), 0)
+    const msg = rows.length === 0
+      ? 'Delete this activity?'
+      : `Delete this activity?\n\nIt is billed to ${bookings} booking${bookings > 1 ? 's' : ''} (${total} € in total): those charges will be removed from the bills too.`
+    if (!await askConfirm(msg)) return
+    if (rows.length > 0) {
+      const { error: billError } = await supabase.from('activity_bookings').delete().eq('day_activity_id', id)
+      if (billError) {
+        notifyError('Could not remove the guests’ bills, the activity was NOT deleted.\n\n' + billError.message)
+        return
+      }
+    }
     let removed: DayActivity | undefined
     setDayActivities(prev => { removed = prev.find(a => a.id === id); return prev.filter(a => a.id !== id) })
     const { error } = await supabase.from('day_activities').delete().eq('id', id)
     if (error) {
       console.error('Activity delete error:', error.message)
       if (removed) setDayActivities(prev => [...prev, removed as DayActivity])
-      notifyError('Error deleting activity: ' + error.message)
+      notifyError('Error deleting activity: ' + error.message
+        + (rows.length > 0 ? '\n\nIts guest charges were already removed — open the activity and re-bill it if needed.' : ''))
     }
   }, [])
 
