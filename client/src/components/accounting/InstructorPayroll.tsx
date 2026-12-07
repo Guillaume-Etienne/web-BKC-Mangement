@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import type { SharedAccountingData, AccountingHandlers } from './types'
-import type { Instructor, InstructorDebt, InstructorPayment, LessonRateOverride, PaymentMethod } from '../../types/database'
+import type { Instructor, InstructorDebt, InstructorPayment, Lesson, LessonRateOverride, PaymentMethod } from '../../types/database'
 import {
   computeInstructorEarned, computeInstructorDebts,
   computeInstructorPaid, computeInstructorBalance,
   computeInstructorDiningCharges,
   getInstructorRate, fmtEur,
 } from './utils'
-import { todayISO, fmtDate } from '../../utils/dates'
+import { todayISO, fmtDate, fmtDateShort, addDaysISO } from '../../utils/dates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import type { Lang } from '../../types/database'
+import { groupByWeek } from '../../pages/instructorShareWeeks'
 
 interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
 
@@ -183,6 +184,33 @@ function OverrideForm({ lessonId, currentRate, onSave, onRemove, onCancel, hasOv
 
 // ── Instructor detail panel ────────────────────────────────────────────────
 
+interface FoldProps {
+  title: string
+  meta?: string
+  amount: string
+  amountClass?: string
+  children: React.ReactNode
+}
+/** One line of the statement: title and total stay visible, detail on a click. */
+function Fold({ title, meta, amount, amountClass = 'text-gray-700 dark:text-gray-300', children }: FoldProps) {
+  return (
+    <details className="group/fold">
+      <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 px-3 sm:px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
+        <span aria-hidden className="text-gray-400 text-base leading-none transition-transform group-open/fold:rotate-90">›</span>
+        <span className="flex flex-wrap items-baseline gap-x-2 min-w-0 flex-1">
+          <span className="font-semibold text-gray-700 dark:text-gray-300">{title}</span>
+          {meta && <span className="text-xs text-gray-400">{meta}</span>}
+        </span>
+        <span className={`font-semibold whitespace-nowrap ${amountClass}`}>{amount}</span>
+      </summary>
+      <div className="px-2 sm:px-4 pb-3 space-y-1">{children}</div>
+    </details>
+  )
+}
+
+/** "− 15 €", but a plain "0 €" when there is nothing to take off. */
+const minus = (n: number) => (n > 0 ? `− ${fmtEur(n)}` : fmtEur(0))
+
 interface DetailPanelProps {
   instructor: Instructor
   data: SharedAccountingData
@@ -202,247 +230,212 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
   const balance = computeInstructorBalance(instructor.id, data)
 
   const lessons  = data.lessons.filter(l => l.instructor_id === instructor.id)
-    .sort((a, b) => a.date.localeCompare(b.date))
   const iDebts   = data.instructorDebts.filter(d => d.instructor_id === instructor.id)
     .sort((a, b) => a.date.localeCompare(b.date))
   const iPayments = data.instructorPayments.filter(p => p.instructor_id === instructor.id)
     .sort((a, b) => a.date.localeCompare(b.date))
+  const meals = data.diningEvents.map(ev => ({
+    ev,
+    charge: (ev.attendees ?? [])
+      .filter(a => a.is_attending && a.person_type === 'instructor' && a.person_id === instructor.id)
+      .reduce((s, a) => s + (a.price_override ?? ev.price_per_person), 0),
+  })).filter(m => m.charge !== 0)
 
-  return (
-    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-3 sm:p-6 space-y-5 sm:space-y-6">
+  // No period clipping here: the statement covers every lesson.
+  const weeks = groupByWeek(
+    lessons.map(l => ({ id: l.id, date: l.date, start: l.start_time ?? '', type: l.type, hours: l.duration_hours, lesson: l })),
+    '0000-01-01', '9999-12-31',
+  )
+  const totalHours = lessons.reduce((s, l) => s + l.duration_hours, 0)
+  const lessonCount = (n: number, hours: number) =>
+    `${i18n.accounting.ip_lesson_count[lang].replace('{n}', String(n))} · ${hours}h`
+  const rateOf = (l: Lesson) => getInstructorRate(l, instructor, data.lessonRateOverrides)
+  const isOverridden = (l: Lesson) => data.lessonRateOverrides.some(o => o.lesson_id === l.id)
 
-      {/* Balance header */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
-        {[
-          { label: i18n.accounting.ip_lessons_earned[lang],  value: earned,   color: 'text-emerald-700 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/40' },
-          { label: i18n.accounting.ip_debts_advances[lang], value: -debts,  color: 'text-red-700 dark:text-red-400',     bg: 'bg-red-50 dark:bg-red-950/40' },
-          { label: i18n.accounting.ip_dining_charges[lang],  value: -dining,  color: 'text-rose-700 dark:text-rose-400',    bg: 'bg-rose-50 dark:bg-rose-950/40' },
-          { label: i18n.accounting.ip_already_paid[lang],    value: -paid,    color: 'text-red-700 dark:text-red-400',     bg: 'bg-red-50 dark:bg-red-950/40' },
-          { label: i18n.accounting.ip_to_pay[lang],          value: balance,  color: balance >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400', bg: balance >= 0 ? 'bg-emerald-50 dark:bg-emerald-950/40' : 'bg-red-50 dark:bg-red-950/40' },
-        ].map((kpi, idx) => (
-          <div key={kpi.label} className={`${kpi.bg} ${idx === 4 ? "col-span-2 sm:col-span-1" : ""} rounded-lg p-3 text-center`}>
-            <p className="text-xs text-gray-400 dark:text-gray-400 mb-1">{kpi.label}</p>
-            <p className={`text-lg font-bold ${kpi.color}`}>
-              {kpi.value >= 0 ? '+' : ''}{fmtEur(kpi.value)}
-            </p>
+  const renderLesson = (l: Lesson) => {
+    const baseRate = l.type === 'private' ? instructor.rate_private
+      : l.type === 'group' ? instructor.rate_group
+      : instructor.rate_supervision
+    const override = data.lessonRateOverrides.find(o => o.lesson_id === l.id)
+    const effectiveRate = rateOf(l)
+    const isOverriding = overridingLesson === l.id
+    const clientNames = (l.participant_ids ?? [])
+      .map(id => data.bookingParticipants.find(p => p.id === id)?.first_name)
+      .filter(Boolean)
+      .join(', ')
+
+    return (
+      <div key={l.id} className="rounded-lg border border-gray-100 dark:border-gray-800 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 sm:px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800">
+          <div className="flex items-center gap-3 text-sm flex-wrap">
+            <span className="text-gray-400 dark:text-gray-400 text-xs w-12 flex-shrink-0">{fmtDateShort(l.date)}</span>
+            <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
+              l.type === 'private'    ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400' :
+              l.type === 'group'      ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' :
+              'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400'
+            }`}>{l.type}</span>
+            <span className="text-gray-500 dark:text-gray-400">{l.duration_hours}h</span>
+            {clientNames && (
+              <span className="text-gray-600 dark:text-gray-400 text-xs font-medium">{clientNames}</span>
+            )}
+            {override ? (
+              <span className="text-amber-600 dark:text-amber-400 text-xs">
+                {fmtEur(effectiveRate)}/h <span className="line-through text-gray-400 dark:text-gray-400">{fmtEur(baseRate)}</span>
+                <span className="ml-1 italic text-gray-400 dark:text-gray-400">({override.note})</span>
+              </span>
+            ) : (
+              <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtEur(effectiveRate)}/h</span>
+            )}
           </div>
-        ))}
-      </div>
-
-      {/* Lessons */}
-      <div>
-        <p className="text-sm font-semibold text-gray-600 dark:text-gray-400 mb-2">{i18n.accounting.ip_lessons_header[lang]}</p>
-        {lessons.length === 0 ? (
-          <p className="text-sm text-gray-400 dark:text-gray-400 italic">{i18n.accounting.ip_no_lessons[lang]}</p>
-        ) : (
-          <div className="space-y-1">
-            {lessons.map(l => {
-              const baseRate = l.type === 'private' ? instructor.rate_private
-                : l.type === 'group' ? instructor.rate_group
-                : instructor.rate_supervision
-              const override = data.lessonRateOverrides.find(o => o.lesson_id === l.id)
-              const effectiveRate = getInstructorRate(l, instructor, data.lessonRateOverrides)
-              const total = effectiveRate * l.duration_hours
-              const isOverriding = overridingLesson === l.id
-              const clientNames = (l.participant_ids ?? [])
-                .map(id => data.bookingParticipants.find(p => p.id === id)?.first_name)
-                .filter(Boolean)
-                .join(', ')
-
-              return (
-                <div key={l.id} className="rounded-lg border border-gray-100 dark:border-gray-800 overflow-hidden">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 sm:px-4 py-2 hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <div className="flex items-center gap-3 text-sm flex-wrap">
-                      <span className="text-gray-400 dark:text-gray-400 text-xs w-24 flex-shrink-0">{fmtDate(l.date)}</span>
-                      <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
-                        l.type === 'private'    ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400' :
-                        l.type === 'group'      ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400' :
-                        'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400'
-                      }`}>{l.type}</span>
-                      <span className="text-gray-500 dark:text-gray-400">{l.duration_hours}h</span>
-                      {clientNames && (
-                        <span className="text-gray-600 dark:text-gray-400 text-xs font-medium">{clientNames}</span>
-                      )}
-                      {override ? (
-                        <span className="text-amber-600 dark:text-amber-400 text-xs">
-                          {fmtEur(effectiveRate)}/h <span className="line-through text-gray-400 dark:text-gray-400">{fmtEur(baseRate)}</span>
-                          <span className="ml-1 italic text-gray-400 dark:text-gray-400">({override.note})</span>
-                        </span>
-                      ) : (
-                        <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtEur(effectiveRate)}/h</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{fmtEur(total)}</span>
-                      <button
-                        onClick={() => setOverridingLesson(isOverriding ? null : l.id)}
-                        className={`text-xs px-2 py-0.5 rounded border transition-colors ${
-                          override
-                            ? 'border-amber-300 dark:border-amber-800 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-                            : 'border-gray-200 dark:border-gray-800 text-gray-400 dark:text-gray-400 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-600 dark:hover:text-amber-400'
-                        }`}
-                      >
-                        {override ? '✏️ override' : '± rate'}
-                      </button>
-                    </div>
-                  </div>
-                  {isOverriding && (
-                    <div className="px-3 sm:px-4 pb-3">
-                      <OverrideForm
-                        lessonId={l.id}
-                        currentRate={effectiveRate}
-                        hasOverride={!!override}
-                        onSave={(o) => { handlers.setLessonOverride(o); setOverridingLesson(null) }}
-                        onRemove={() => { handlers.removeLessonOverride(l.id); setOverridingLesson(null) }}
-                        onCancel={() => setOverridingLesson(null)}
-                      />
-                    </div>
-                  )}
-                </div>
-              )
-            })}
-            <div className="flex justify-between px-4 py-2 bg-gray-50 dark:bg-gray-800 rounded-lg text-sm font-semibold">
-              <span className="text-gray-600 dark:text-gray-400">{i18n.accounting.ip_total_lessons[lang]}</span>
-              <span className="text-emerald-700 dark:text-emerald-400">{fmtEur(earned)}</span>
-            </div>
+          <div className="flex items-center gap-3 ml-auto">
+            <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{fmtEur(effectiveRate * l.duration_hours)}</span>
+            <button
+              onClick={() => setOverridingLesson(isOverriding ? null : l.id)}
+              className={`text-xs px-2 py-0.5 rounded border transition-colors ${
+                override
+                  ? 'border-amber-300 dark:border-amber-800 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                  : 'border-gray-200 dark:border-gray-800 text-gray-400 dark:text-gray-400 hover:border-amber-300 dark:hover:border-amber-800 hover:text-amber-600 dark:hover:text-amber-400'
+              }`}
+            >
+              {override ? i18n.accounting.ip_override_short[lang] : i18n.accounting.ip_rate_short[lang]}
+            </button>
+          </div>
+        </div>
+        {isOverriding && (
+          <div className="px-3 sm:px-4 pb-3">
+            <OverrideForm
+              lessonId={l.id}
+              currentRate={effectiveRate}
+              hasOverride={!!override}
+              onSave={(o) => { handlers.setLessonOverride(o); setOverridingLesson(null) }}
+              onRemove={() => { handlers.removeLessonOverride(l.id); setOverridingLesson(null) }}
+              onCancel={() => setOverridingLesson(null)}
+            />
           </div>
         )}
       </div>
+    )
+  }
 
-      {/* Debts */}
-      <div>
-        <div className="flex justify-between items-center mb-2">
-          <p className="text-sm font-semibold text-gray-600 dark:text-gray-400">{i18n.accounting.ip_debts_advances_header[lang]}</p>
-          {!showAddDebt && (
-            <button onClick={() => setShowAddDebt(true)}
-              className="text-xs px-3 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-200 dark:hover:bg-red-800 font-medium">
-              {i18n.accounting.ip_add_debt_btn[lang]}
-            </button>
-          )}
-        </div>
-        {showAddDebt && (
+  const lastPayment = iPayments[iPayments.length - 1]
+  const none = (text: string) => <p className="text-sm text-gray-400 dark:text-gray-400 italic px-3">{text}</p>
+
+  return (
+    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
+
+      <Fold title={i18n.accounting.ip_lessons_header[lang]} meta={lessonCount(lessons.length, totalHours)}
+        amount={fmtEur(earned)} amountClass="text-emerald-700 dark:text-emerald-400">
+        {lessons.length === 0 ? none(i18n.accounting.ip_no_lessons[lang]) : (
+          <div className="rounded-lg border border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
+            {weeks.map(w => {
+              const items = w.days.flatMap(d => d.items)
+              const hours = items.reduce((s, it) => s + it.hours, 0)
+              const amount = items.reduce((s, it) => s + rateOf(it.lesson) * it.hours, 0)
+              const flag = items.some(it => isOverridden(it.lesson)) ? ' · ✏️' : ''
+              return (
+                <Fold key={w.key}
+                  title={`${fmtDateShort(w.key)} → ${fmtDateShort(addDaysISO(w.key, 6))}`}
+                  meta={lessonCount(items.length, hours) + flag}
+                  amount={fmtEur(amount)}>
+                  {items.map(it => renderLesson(it.lesson))}
+                </Fold>
+              )
+            })}
+          </div>
+        )}
+      </Fold>
+
+      <Fold title={i18n.accounting.ip_debts_advances_header[lang]} meta={iDebts.length ? String(iDebts.length) : undefined}
+        amount={minus(debts)} amountClass="text-red-700 dark:text-red-400">
+        {iDebts.length === 0 && !showAddDebt && none(i18n.accounting.ip_no_debts[lang])}
+        {iDebts.map(d => (
+          <div key={d.id} className="flex items-center justify-between gap-2 bg-red-50 dark:bg-red-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
+              <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(d.date)}</span>
+              <span className="text-gray-700 dark:text-gray-300">{d.description}</span>
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="font-semibold text-red-700 dark:text-red-400">− {fmtEur(d.amount)}</span>
+              <button onClick={() => handlers.deleteInstructorDebt(d.id)}
+                className="p-1 -m-1 text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 text-xs">✕</button>
+            </div>
+          </div>
+        ))}
+        {showAddDebt ? (
           <AddDebtForm
             instructorId={instructor.id}
             onAdd={(d) => { handlers.addInstructorDebt(d); setShowAddDebt(false) }}
             onCancel={() => setShowAddDebt(false)}
           />
-        )}
-        {iDebts.length === 0 && !showAddDebt ? (
-          <p className="text-sm text-gray-400 dark:text-gray-400 italic">{i18n.accounting.ip_no_debts[lang]}</p>
         ) : (
-          <div className="space-y-1 mt-2">
-            {iDebts.map(d => (
-              <div key={d.id} className="flex items-center justify-between gap-2 bg-red-50 dark:bg-red-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
-                  <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(d.date)}</span>
-                  <span className="text-gray-700 dark:text-gray-300">{d.description}</span>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="font-semibold text-red-700 dark:text-red-400">− {fmtEur(d.amount)}</span>
-                  <button onClick={() => handlers.deleteInstructorDebt(d.id)}
-                    className="p-1 -m-1 text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 text-xs">✕</button>
-                </div>
-              </div>
-            ))}
-            <div className="flex justify-between px-4 py-2 bg-red-50 dark:bg-red-950/40 rounded-lg text-sm font-semibold border-t border-red-100 dark:border-red-900">
-              <span className="text-gray-600 dark:text-gray-400">{i18n.accounting.ip_total_debts[lang]}</span>
-              <span className="text-red-700 dark:text-red-400">− {fmtEur(debts)}</span>
-            </div>
-          </div>
+          <button onClick={() => setShowAddDebt(true)}
+            className="text-xs px-3 py-1 mt-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 rounded-lg hover:bg-red-200 dark:hover:bg-red-800 font-medium">
+            {i18n.accounting.ip_add_debt_btn[lang]}
+          </button>
         )}
-      </div>
+      </Fold>
 
-      {/* Dining charges */}
-      {dining > 0 && (
-        <div>
-          <p className="text-sm font-semibold text-gray-600 dark:text-gray-400 mb-2">{i18n.accounting.ip_dining_charges_header[lang]}</p>
-          <div className="space-y-1">
-            {data.diningEvents.filter(ev =>
-              ev.price_per_person > 0 &&
-              (ev.attendees ?? []).some(a => a.is_attending && a.person_type === 'instructor' && a.person_id === instructor.id)
-            ).map(ev => {
-              const attending = (ev.attendees ?? []).filter(
-                a => a.is_attending && a.person_type === 'instructor' && a.person_id === instructor.id
-              )
-              const evCharge = attending.reduce((s, a) => s + (a.price_override ?? ev.price_per_person), 0)
-              return (
-                <div key={ev.id} className="flex items-center justify-between gap-2 bg-rose-50 dark:bg-rose-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
-                    <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(ev.date)}</span>
-                    <span className="text-gray-700 dark:text-gray-300">{ev.name || '(unnamed)'}</span>
-                  </div>
-                  <span className="font-semibold text-rose-700 dark:text-rose-400">− {fmtEur(evCharge)}</span>
-                </div>
-              )
-            })}
-            <div className="flex justify-between px-4 py-2 bg-rose-50 dark:bg-rose-950/40 rounded-lg text-sm font-semibold border-t border-rose-100 dark:border-rose-900">
-              <span className="text-gray-600 dark:text-gray-400">{i18n.accounting.ip_total_dining[lang]}</span>
-              <span className="text-rose-700 dark:text-rose-400">− {fmtEur(dining)}</span>
+      {meals.length > 0 && (
+        <Fold title={i18n.accounting.ip_dining_charges_header[lang]} meta={String(meals.length)}
+          amount={minus(dining)} amountClass="text-rose-700 dark:text-rose-400">
+          {meals.map(({ ev, charge }) => (
+            <div key={ev.id} className="flex items-center justify-between gap-2 bg-rose-50 dark:bg-rose-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
+                <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(ev.date)}</span>
+                <span className="text-gray-700 dark:text-gray-300">{ev.name || '(unnamed)'}</span>
+              </div>
+              <span className="font-semibold text-rose-700 dark:text-rose-400">− {fmtEur(charge)}</span>
             </div>
-          </div>
-        </div>
+          ))}
+        </Fold>
       )}
 
-      {/* Payments */}
-      <div>
-        <div className="flex justify-between items-center mb-2">
-          <p className="text-sm font-semibold text-gray-600 dark:text-gray-400">{i18n.accounting.ip_payments_made[lang]}</p>
-          {!showAddPayment && balance > 0 && (
-            <button onClick={() => setShowAddPayment(true)}
-              className="text-xs px-3 py-1 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 rounded-lg hover:bg-emerald-200 dark:hover:bg-emerald-800 font-medium">
-              {i18n.accounting.ip_pay_amount_btn[lang].replace('{amount}', fmtEur(balance))}
-            </button>
-          )}
-          {!showAddPayment && balance <= 0 && (
-            <button onClick={() => setShowAddPayment(true)}
-              className="text-xs px-3 py-1 bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 font-medium">
-              {i18n.accounting.ip_add_payment_btn[lang]}
-            </button>
-          )}
-        </div>
-        {showAddPayment && (
+      <Fold title={i18n.accounting.ip_payments_made[lang]}
+        meta={lastPayment ? i18n.accounting.ip_last_payment[lang].replace('{date}', fmtDate(lastPayment.date)) : undefined}
+        amount={minus(paid)} amountClass="text-emerald-700 dark:text-emerald-400">
+        {iPayments.length === 0 && none(i18n.accounting.ip_no_payments_yet[lang])}
+        {iPayments.map(p => (
+          <div key={p.id} className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
+              <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(p.date)}</span>
+              <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
+                {methodLabels(lang)[p.method]}
+              </span>
+              {p.notes && <span className="text-gray-400 dark:text-gray-400 text-xs italic">{p.notes}</span>}
+            </div>
+            <div className="flex items-center gap-3 shrink-0">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">− {fmtEur(p.amount)}</span>
+              <button onClick={() => handlers.deleteInstructorPayment(p.id)}
+                className="p-1 -m-1 text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 text-xs">✕</button>
+            </div>
+          </div>
+        ))}
+      </Fold>
+
+      {/* Balance, with the one action that matters */}
+      <div className={`flex flex-wrap justify-between items-center gap-2 px-3 sm:px-4 py-3 font-bold text-white ${
+        balance >= 0 ? 'bg-emerald-600' : 'bg-red-600'
+      }`}>
+        <span>{i18n.accounting.ip_balance_to_pay[lang]} : {fmtEur(balance)}</span>
+        {!showAddPayment && (
+          <button onClick={() => setShowAddPayment(true)}
+            className="text-xs px-3 py-1.5 bg-white text-gray-800 rounded-lg hover:bg-gray-100 font-semibold ml-auto">
+            {balance > 0
+              ? i18n.accounting.ip_pay_amount_btn[lang].replace('{amount}', fmtEur(balance))
+              : i18n.accounting.ip_add_payment_btn[lang]}
+          </button>
+        )}
+      </div>
+      {showAddPayment && (
+        <div className="p-3">
           <AddPaymentForm
             instructorId={instructor.id}
             suggestedAmount={balance}
             onAdd={(p) => { handlers.addInstructorPayment(p); setShowAddPayment(false) }}
             onCancel={() => setShowAddPayment(false)}
           />
-        )}
-        {iPayments.length === 0 && !showAddPayment ? (
-          <p className="text-sm text-gray-400 dark:text-gray-400 italic">{i18n.accounting.ip_no_payments_yet[lang]}</p>
-        ) : (
-          <div className="space-y-1 mt-2">
-            {iPayments.map(p => (
-              <div key={p.id} className="flex items-center justify-between gap-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg px-3 sm:px-4 py-2 text-sm">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0">
-                  <span className="text-gray-400 dark:text-gray-400 text-xs">{fmtDate(p.date)}</span>
-                  <span className="px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400">
-                    {methodLabels(lang)[p.method]}
-                  </span>
-                  {p.notes && <span className="text-gray-400 dark:text-gray-400 text-xs italic">{p.notes}</span>}
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">− {fmtEur(p.amount)}</span>
-                  <button onClick={() => handlers.deleteInstructorPayment(p.id)}
-                    className="p-1 -m-1 text-gray-300 dark:text-gray-500 hover:text-red-500 dark:hover:text-red-400 text-xs">✕</button>
-                </div>
-              </div>
-            ))}
-            <div className="flex justify-between px-4 py-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg text-sm font-semibold border-t border-emerald-100 dark:border-emerald-900">
-              <span className="text-gray-600 dark:text-gray-400">{i18n.accounting.ip_total_paid[lang]}</span>
-              <span className="text-emerald-700 dark:text-emerald-400">− {fmtEur(paid)}</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Final balance */}
-      <div className={`flex justify-between items-center px-4 sm:px-5 py-3 rounded-xl text-base font-bold ${
-        balance >= 0 ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-      }`}>
-        <span>{i18n.accounting.ip_balance_to_pay[lang]}</span>
-        <span>{fmtEur(balance)}</span>
-      </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -502,7 +495,7 @@ export default function InstructorPayroll({ data, handlers }: Props) {
             <span>{i.first_name} {i.last_name}</span>
             {balance > 0 && (
               <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
-                activeId === i.id ? 'bg-white dark:bg-gray-900/20 text-white' : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
+                activeId === i.id ? 'bg-white/20 text-white' : 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
               }`}>
                 {fmtEur(balance)}
               </span>
@@ -517,6 +510,7 @@ export default function InstructorPayroll({ data, handlers }: Props) {
       {/* Active instructor detail */}
       {activeRow && (
         <InstructorDetailPanel
+          key={activeRow.instructor.id}
           instructor={activeRow.instructor}
           data={data}
           handlers={handlers}

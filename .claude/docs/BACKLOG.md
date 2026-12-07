@@ -4,6 +4,10 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✅ Livré 2026-12-07 — Compta → Moniteurs replié (**à pousser**, vu sur TEST)
+- Relevé en lignes dépliables (Cours par semaine / Dettes / Repas / Paiements) + barre solde avec bouton payer ; les 5 tuiles par moniteur supprimées. Corrigé au passage : montant blanc sur blanc dans l'onglet actif ; repas gratuit avec prix forcé compté mais pas listé.
+- **Proposé, pas codé** (attend gui) : « payé jusqu'au » — imputer paiements + repas + dettes sur les cours les plus anciens, marquer chaque semaine soldée / partielle / due. Calcul seul, pas de migration.
+
 ## ✅ Livré 2026-12-06 — Supprimer une activité du Daily supprime ses factures (`2d804f8`, **à pousser**, pas vu à l'écran)
 - Bug (gui) : #049 Léna facturée 60 € pour un North Wind Spot du 04/12 annulé. Cause : la carte `day_activities` supprimée, ses `activity_bookings` restaient (FK `ON DELETE SET NULL`) → lignes orphelines facturées.
 - Données PROD : ligne `bf3aad0d…` supprimée (60 € client / 53,33 € coût). Seule orpheline depuis le 19/11 (avant, pas de lien carte→lignes : non vérifiable).

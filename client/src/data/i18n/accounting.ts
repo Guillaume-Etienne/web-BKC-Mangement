@@ -398,6 +398,8 @@ export const accountingI18n = {
   ip_total_paid:          { fr: 'Total payé', en: 'Total paid', es: 'Total pagado' },
   ip_balance_to_pay:      { fr: 'Solde à payer', en: 'Balance to pay', es: 'Saldo a pagar' },
   ip_total_lessons_kpi:   { fr: 'Total des cours', en: 'Total lessons', es: 'Total de clases' },
+  ip_lesson_count:        { fr: '{n} cours', en: '{n} lessons', es: '{n} clases' },
+  ip_last_payment:        { fr: 'dernier le {date}', en: 'last on {date}', es: 'último el {date}' },
   ip_to_pay_total:        { fr: 'À payer (total)', en: 'To pay (total)', es: 'A pagar (total)' },
   ip_no_instructors:      { fr: 'Aucun moniteur trouvé.', en: 'No instructors found.', es: 'No se encontraron instructores.' },
 
