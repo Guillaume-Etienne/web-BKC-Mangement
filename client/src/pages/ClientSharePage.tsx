@@ -172,14 +172,9 @@ export default function ClientSharePage({ bookingNumber }: Props) {
   const [showGear, setShowGear] = useState(() => {
     try { return window.matchMedia('(min-width: 768px)').matches } catch { return true }
   })
-  // Day by day (2026-11-21): both switches are remembered on the guest's device.
-  // First visit: the diary on a phone (guests found the by-type tables unreadable
-  // there, 2026-12-06), the bill by type on a wide screen. A choice made once sticks.
-  const [view, setViewState] = useState<'type' | 'day'>(() => {
-    const saved = readLocal('share_view')
-    if (saved === 'day' || saved === 'type') return saved
-    try { return window.matchMedia('(min-width: 768px)').matches ? 'type' : 'day' } catch { return 'type' }
-  })
+  // Day by day (2026-11-21): "By type" stays the default — folded, it is the
+  // overview (gui, 2026-12-06). Both switches are remembered on the guest's device.
+  const [view, setViewState] = useState<'type' | 'day'>(() => readLocal('share_view') === 'day' ? 'day' : 'type')
   const setView = (v: 'type' | 'day') => { setViewState(v); writeLocal('share_view', v) }
   const [showPrices, setShowPricesState] = useState(() => readLocal('share_prices') !== 'off')
   const setShowPrices = (on: boolean) => { setShowPricesState(on); writeLocal('share_prices', on ? 'on' : 'off') }
@@ -479,6 +474,12 @@ export default function ClientSharePage({ bookingNumber }: Props) {
   // Taxis
   const taxiTotal = taxis.reduce((s, t) => s + (coveredByAgency(t) ? 0 : t.price_eur ?? 0), 0)
 
+  // A section header says what it holds: "Included" when the agency picked up every
+  // line, rather than a puzzling "0 €".
+  const sectionTotal = (rows: { agency_billing_line_id?: string | null }[], total: number) =>
+    rows.every(coveredByAgency) ? t('included') : fmtEur(total)
+  const lessonHours = lessons.reduce((s, l) => s + Number(l.duration_hours), 0)
+
   // Anything the agency picked up, so the page can explain the blank prices
   // instead of leaving the guest wondering what "—" means.
   const hasAgencyCovered =
@@ -613,11 +614,12 @@ export default function ClientSharePage({ bookingNumber }: Props) {
 
       {/* Guest controls: language, and the gear shown in parentheses */}
       <div className="max-w-2xl lg:max-w-5xl mx-auto px-4 pt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-gray-600 dark:text-gray-400">
-        <label className="flex items-center gap-2 cursor-pointer">
+        {/* Wide screens only: on a phone the toggle lives in the sections (2026-12-06) */}
+        <label className="hidden md:flex items-center gap-2 cursor-pointer">
           <input type="checkbox" checked={showGear} onChange={e => setShowGear(e.target.checked)} className="rounded" />
           {t('show_equipment')}
         </label>
-        <div className="flex items-center gap-1" role="group" aria-label={t('language')}>
+        <div className="ml-auto flex items-center gap-1" role="group" aria-label={t('language')}>
           {(['fr', 'en', 'es'] as Lang[]).map(l => (
             <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold uppercase transition-colors ${lang === l
@@ -674,15 +676,60 @@ export default function ClientSharePage({ bookingNumber }: Props) {
           </button>
         )}
 
-        {/* Agency package (2026-10-24) */}
-        {agencyPkg && (
-          <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-900 px-5 py-4 space-y-3">
+        {/* Agency package (2026-10-24): the hours gauge, the explanation on a click */}
+        {agencyPkg && (() => {
+          const explain = (
             <p className="text-sm text-gray-600 dark:text-gray-400">
               🤝 {t('agency_arranged')} <span className="font-semibold text-gray-800 dark:text-gray-200">{agencyPkg.agency_name}</span>.{' '}
               {t('agency_not_charged')}
             </p>
-            {pool && <AgencyHoursGauge pool={pool} agencyName={agencyPkg.agency_name} />}
-          </section>
+          )
+          return (
+            <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-indigo-200 dark:border-indigo-900">
+              {pool ? (
+                <details className="group">
+                  <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-5 py-4 flex items-start gap-2">
+                    <span className="text-xs leading-5 text-gray-400 dark:text-gray-500 transition-transform group-open:rotate-90">▶</span>
+                    <div className="flex-1">
+                      <AgencyHoursGauge pool={pool} agencyName={agencyPkg.agency_name} fmtNum={fmtNum} text={{
+                        title: t('agency_gauge_title'), done: t('agency_gauge_done'), left: t('agency_gauge_left'),
+                        extraOne: t('agency_gauge_extra_one'), extraMany: t('agency_gauge_extra_many'),
+                      }} />
+                    </div>
+                  </summary>
+                  <div className="px-5 pb-4">{explain}</div>
+                </details>
+              ) : (
+                <div className="px-5 py-4">{explain}</div>
+              )}
+            </section>
+          )
+        })()}
+
+        {/* Split per person (2026-11-15), first since 2026-12-06: the overview, then
+            the detail. Everything on the bill, shared out so the shares add up to the
+            total. Built from the very rows the sections price (same filters, same
+            per-head count), so the two cannot drift; the view says so if they do.
+            Shows from two travellers on. */}
+        {participants.length > 1 && (
+          <PerPersonSplitView
+            variant="card"
+            splits={splitPerPerson(participantIds, splitItems)}
+            names={Object.fromEntries(participants.map(p => [p.id, `${displayFirstName(p.first_name)} ${p.last_name ?? ''}`.trim()]))}
+            expectedTotal={totalCharges}
+            fmtEur={fmtEur}
+            fmtDate={formatDate}
+            headerExtra={(lessonsHaveGear || rentalsHaveGear) ? gearToggle : undefined}
+            labels={{
+              title: t('sec_per_guest'), wholeStay: t('split_whole_stay'), activitiesOnly: t('split_activities'),
+              included: t('included'), sum: t('split_sum'), mismatch: t('split_mismatch'),
+              categories: {
+                accommodation: t('sec_accommodation'), lessons: t('sec_lessons'), rentals: t('sec_rentals'),
+                taxis: t('sec_taxis'), dining: t('sec_dining'), activities: t('sec_activities'),
+                center_access: t('sec_center_access'), extras: t('sec_extras'),
+              },
+            }}
+          />
         )}
 
         {/* View switch (2026-11-21): the bill by type, or as a diary up to today */}
@@ -692,10 +739,14 @@ export default function ClientSharePage({ bookingNumber }: Props) {
             {viewButton('day', t('view_by_day'))}
           </span>
           {view === 'day' && (
-            <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
-              <input type="checkbox" checked={showPrices} onChange={e => setShowPrices(e.target.checked)} className="rounded" />
-              {t('show_prices')}
-            </label>
+            <span className="flex items-center gap-3">
+              {/* On a phone the equipment checkbox at the top is hidden; the diary keeps a toggle */}
+              {(lessonsHaveGear || rentalsHaveGear) && <span className="md:hidden">{gearToggle}</span>}
+              <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 cursor-pointer">
+                <input type="checkbox" checked={showPrices} onChange={e => setShowPrices(e.target.checked)} className="rounded" />
+                {t('show_prices')}
+              </label>
+            </span>
           )}
         </div>
 
@@ -764,7 +815,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
 
         {/* Lessons */}
         {lessonRows.length > 0 && (
-          <Section title={t('sec_lessons')} icon="🏄" count={lessonRows.length} total={fmtEur(lessonsTotal)} action={lessonsHaveGear ? gearToggle : undefined}>
+          <Section title={t('sec_lessons')} icon="🏄" count={`${fmtNum(lessonHours)} h`} total={sectionTotal(lessons, lessonsTotal)} action={lessonsHaveGear ? gearToggle : undefined}>
             <div className="overflow-x-auto"><table className="w-full text-sm stack-mobile">
               <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800">
                 <tr>
@@ -804,7 +855,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
 
         {/* Equipment rentals */}
         {rentals.length > 0 && (
-          <Section title={t('sec_rentals')} icon="🎿" count={rentals.length} total={fmtEur(rentalsTotal)} action={rentalsHaveGear ? gearToggle : undefined}>
+          <Section title={t('sec_rentals')} icon="🎿" count={rentals.length} total={sectionTotal(rentals, rentalsTotal)} action={rentalsHaveGear ? gearToggle : undefined}>
             <div className="overflow-x-auto"><table className="w-full text-sm stack-mobile">
               <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800">
                 <tr>
@@ -851,7 +902,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
 
         {/* Taxis */}
         {taxis.length > 0 && (
-          <Section title={t('sec_taxis')} icon="🚕" count={taxis.length} total={fmtEur(taxiTotal)}>
+          <Section title={t('sec_taxis')} icon="🚕" count={taxis.length} total={sectionTotal(taxis, taxiTotal)}>
             <div className="overflow-x-auto"><table className="w-full text-sm stack-mobile">
               <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-100 dark:border-gray-800">
                 <tr>
@@ -1005,40 +1056,8 @@ export default function ClientSharePage({ bookingNumber }: Props) {
         )}
         </>)}
 
-        {/* Split per person (2026-11-15) — everything on the bill, shared out so the
-            cards add up to the total above. Built from the very rows the sections
-            price (same filters, same per-head count), so the two cannot drift; the
-            view says so if they ever do. */}
-        {(() => {
-          if (participants.length === 0) return null
-          const names = Object.fromEntries(participants.map(p => [p.id, `${displayFirstName(p.first_name)} ${p.last_name ?? ''}`.trim()]))
-          return (
-            <PerPersonSplitView
-              variant="card"
-              splits={splitPerPerson(participantIds, splitItems)}
-              names={names}
-              expectedTotal={totalCharges}
-              fmtEur={fmtEur}
-              fmtDate={formatDate}
-              headerExtra={(lessonsHaveGear || rentalsHaveGear) ? gearToggle : undefined}
-              labels={{
-                title: t('sec_per_guest'), wholeStay: t('split_whole_stay'), activitiesOnly: t('split_activities'),
-                included: t('included'), sum: t('split_sum'), mismatch: t('split_mismatch'),
-                categories: {
-                  accommodation: t('sec_accommodation'), lessons: t('sec_lessons'), rentals: t('sec_rentals'),
-                  taxis: t('sec_taxis'), dining: t('sec_dining'), activities: t('sec_activities'),
-                  center_access: t('sec_center_access'), extras: t('sec_extras'),
-                },
-              }}
-            />
-          )
-        })()}
-
         {/* Payments */}
-        <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
-          <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800">
-            <h2 className="font-semibold text-gray-800 dark:text-gray-200">💳 {t('sec_payments')}</h2>
-          </div>
+        <Section title={t('sec_payments')} icon="💳" count={payments.length} total={fmtEur(totalPaid)}>
           {payments.length === 0 ? (
             <p className="px-5 py-4 text-sm text-gray-400 dark:text-gray-400 italic">{t('no_payments')}</p>
           ) : (
@@ -1088,7 +1107,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
               </table></div>
             </div>
           )}
-        </section>
+        </Section>
 
         {/* Balance */}
         <section id="balance" className="scroll-mt-4 bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
@@ -1165,29 +1184,28 @@ function GearToggle({ on, onToggle, label }: { on: boolean; onToggle: () => void
 
 // ─── Reusable section wrapper ─────────────────────────────────────────────────
 
-/** Folds on a click. A long stay on a phone is a wall of lessons and rentals:
- *  closed by default there, the headers alone — line count and subtotal — give
- *  the whole picture. Open by default on a wide screen, where nothing is lost. */
+/** Folds on a click, closed to start with on every screen (gui, 2026-12-06): the
+ *  headers alone — count and subtotal — give the whole picture, the detail comes
+ *  when asked for. */
 function Section({ title, icon, count, total, action, children }: {
-  title: string; icon: string; count?: number; total?: string; action?: React.ReactNode; children: React.ReactNode
+  title: string; icon: string; count?: number | string; total?: string; action?: React.ReactNode; children: React.ReactNode
 }) {
-  const [open, setOpen] = useState(() => {
-    try { return window.matchMedia('(min-width: 768px)').matches } catch { return true }
-  })
   return (
     <section className="bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
-      <details className="group" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
+      <details className="group">
         <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-5 py-4 flex items-center gap-2 group-open:border-b border-gray-100 dark:border-gray-800">
           <span className="text-xs text-gray-400 dark:text-gray-500 transition-transform group-open:rotate-90">▶</span>
           <h2 className="font-semibold text-gray-800 dark:text-gray-200">{icon} {title}</h2>
           {count != null && (
-            <span className="text-xs px-1.5 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">{count}</span>
+            <span className="text-xs px-1.5 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 whitespace-nowrap">{count}</span>
           )}
           <span className="ml-auto flex items-center gap-3">
-            {action}
+            {/* No room for it in a phone's header: there it sits inside the open section */}
+            {action && <span className="hidden md:inline-flex">{action}</span>}
             {total != null && <span className="font-bold text-gray-800 dark:text-gray-200 whitespace-nowrap">{total}</span>}
           </span>
         </summary>
+        {action && <div className="md:hidden flex justify-end px-5 pt-3">{action}</div>}
         <div className="overflow-x-auto">
           {children}
         </div>

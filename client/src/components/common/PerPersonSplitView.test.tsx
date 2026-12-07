@@ -44,6 +44,13 @@ describe('PerPersonSplitView', () => {
     expect(render(700)).toMatch(/aria-pressed="true"[^>]*>Whole stay/)
   })
 
+  it('on the guest page, shows one folded line per traveller', () => {
+    const html = render(700)
+    expect(html.match(/group\/person/g)).toHaveLength(2)
+    expect(html).not.toMatch(/<details[^>]* open/)
+    expect(html).not.toContain('group/split') // the block itself no longer folds
+  })
+
   it('renders nothing without travellers', () => {
     const html = renderToStaticMarkup(
       <PerPersonSplitView variant="plain" splits={[]} names={{}} expectedTotal={0} labels={labels} fmtEur={fmtEur} fmtDate={d => d} />,
