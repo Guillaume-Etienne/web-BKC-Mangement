@@ -12,6 +12,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import type { Lang } from '../../types/database'
 import { groupByWeek } from '../../pages/instructorShareWeeks'
+import { dueByLesson } from './instructorSettlement'
 
 interface Props { data: SharedAccountingData; handlers: AccountingHandlers }
 
@@ -187,20 +188,24 @@ function OverrideForm({ lessonId, currentRate, onSave, onRemove, onCancel, hasOv
 interface FoldProps {
   title: string
   meta?: string
+  badge?: string
   amount: string
   amountClass?: string
   children: React.ReactNode
 }
 /** One line of the statement: title and total stay visible, detail on a click. */
-function Fold({ title, meta, amount, amountClass = 'text-gray-700 dark:text-gray-300', children }: FoldProps) {
+function Fold({ title, meta, badge, amount, amountClass = 'text-gray-700 dark:text-gray-300', children }: FoldProps) {
   return (
-    <details className="group/fold">
+    <details>
       <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden flex items-center gap-2 px-3 sm:px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800">
-        <span aria-hidden className="text-gray-400 text-base leading-none transition-transform group-open/fold:rotate-90">›</span>
+        <span aria-hidden className="text-gray-400 text-base leading-none transition-transform [details[open]>summary>&]:rotate-90">›</span>
         <span className="flex flex-wrap items-baseline gap-x-2 min-w-0 flex-1">
           <span className="font-semibold text-gray-700 dark:text-gray-300">{title}</span>
           {meta && <span className="text-xs text-gray-400">{meta}</span>}
         </span>
+        {badge && (
+          <span className="text-xs font-semibold whitespace-nowrap px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">{badge}</span>
+        )}
         <span className={`font-semibold whitespace-nowrap ${amountClass}`}>{amount}</span>
       </summary>
       <div className="px-2 sm:px-4 pb-3 space-y-1">{children}</div>
@@ -252,6 +257,27 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
   const rateOf = (l: Lesson) => getInstructorRate(l, instructor, data.lessonRateOverrides)
   const isOverridden = (l: Lesson) => data.lessonRateOverrides.some(o => o.lesson_id === l.id)
 
+  const due = dueByLesson(
+    lessons.map(l => ({ id: l.id, date: l.date, start: l.start_time ?? '', amount: rateOf(l) * l.duration_hours })),
+    paid + debts + dining,
+  )
+  // Someone who earns nothing on lessons (the partners) has nothing to settle.
+  const showSettlement = earned > 0
+  const dueLabel = (n: number) => i18n.accounting.ip_due[lang].replace('{amount}', fmtEur(n))
+
+  const weekRows = weeks.map(w => {
+    const items = w.days.flatMap(d => d.items)
+    return {
+      key: w.key,
+      items,
+      hours: items.reduce((s, it) => s + it.hours, 0),
+      amount: items.reduce((s, it) => s + rateOf(it.lesson) * it.hours, 0),
+      due: Math.round(items.reduce((s, it) => s + (due.get(it.id) ?? 0), 0) * 100) / 100,
+    }
+  })
+  const openWeeks    = showSettlement ? weekRows.filter(w => w.due > 0) : weekRows
+  const settledWeeks = showSettlement ? weekRows.filter(w => w.due === 0) : []
+
   const renderLesson = (l: Lesson) => {
     const baseRate = l.type === 'private' ? instructor.rate_private
       : l.type === 'group' ? instructor.rate_group
@@ -288,6 +314,11 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
             )}
           </div>
           <div className="flex items-center gap-3 ml-auto">
+            {showSettlement && ((due.get(l.id) ?? 0) > 0 ? (
+              <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">{dueLabel(due.get(l.id) ?? 0)}</span>
+            ) : (
+              <span className="text-xs text-emerald-600 dark:text-emerald-400">✓</span>
+            ))}
             <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">{fmtEur(effectiveRate * l.duration_hours)}</span>
             <button
               onClick={() => setOverridingLesson(isOverriding ? null : l.id)}
@@ -317,6 +348,16 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
     )
   }
 
+  const renderWeek = (w: (typeof weekRows)[number]) => (
+    <Fold key={w.key}
+      title={`${fmtDateShort(w.key)} → ${fmtDateShort(addDaysISO(w.key, 6))}`}
+      meta={lessonCount(w.items.length, w.hours) + (w.items.some(it => isOverridden(it.lesson)) ? ' · ✏️' : '')}
+      badge={showSettlement && w.due > 0 ? dueLabel(w.due) : undefined}
+      amount={fmtEur(w.amount)}>
+      {w.items.map(it => renderLesson(it.lesson))}
+    </Fold>
+  )
+
   const lastPayment = iPayments[iPayments.length - 1]
   const none = (text: string) => <p className="text-sm text-gray-400 dark:text-gray-400 italic px-3">{text}</p>
 
@@ -327,20 +368,16 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
         amount={fmtEur(earned)} amountClass="text-emerald-700 dark:text-emerald-400">
         {lessons.length === 0 ? none(i18n.accounting.ip_no_lessons[lang]) : (
           <div className="rounded-lg border border-gray-100 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800">
-            {weeks.map(w => {
-              const items = w.days.flatMap(d => d.items)
-              const hours = items.reduce((s, it) => s + it.hours, 0)
-              const amount = items.reduce((s, it) => s + rateOf(it.lesson) * it.hours, 0)
-              const flag = items.some(it => isOverridden(it.lesson)) ? ' · ✏️' : ''
-              return (
-                <Fold key={w.key}
-                  title={`${fmtDateShort(w.key)} → ${fmtDateShort(addDaysISO(w.key, 6))}`}
-                  meta={lessonCount(items.length, hours) + flag}
-                  amount={fmtEur(amount)}>
-                  {items.map(it => renderLesson(it.lesson))}
-                </Fold>
-              )
-            })}
+            {openWeeks.map(renderWeek)}
+            {settledWeeks.length > 0 && (
+              <Fold title={`✓ ${i18n.accounting.ip_settled_weeks[lang]}`} meta={String(settledWeeks.length)}
+                amount={fmtEur(settledWeeks.reduce((s, w) => s + w.amount, 0))} amountClass="text-gray-400">
+                {settledWeeks.map(renderWeek)}
+              </Fold>
+            )}
+            {showSettlement && (
+              <p className="text-xs text-gray-400 px-3 sm:px-4 py-2">{i18n.accounting.ip_settlement_hint[lang]}</p>
+            )}
           </div>
         )}
       </Fold>

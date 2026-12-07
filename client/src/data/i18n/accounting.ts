@@ -400,6 +400,9 @@ export const accountingI18n = {
   ip_total_lessons_kpi:   { fr: 'Total des cours', en: 'Total lessons', es: 'Total de clases' },
   ip_lesson_count:        { fr: '{n} cours', en: '{n} lessons', es: '{n} clases' },
   ip_last_payment:        { fr: 'dernier le {date}', en: 'last on {date}', es: 'último el {date}' },
+  ip_due:                 { fr: '{amount} dus', en: '{amount} due', es: '{amount} pendientes' },
+  ip_settled_weeks:       { fr: 'Semaines soldées', en: 'Settled weeks', es: 'Semanas saldadas' },
+  ip_settlement_hint:     { fr: 'Paiements, repas et avances sont imputés sur les cours les plus anciens.', en: 'Payments, meals and advances are applied to the oldest lessons first.', es: 'Los pagos, comidas y adelantos se aplican primero a las clases más antiguas.' },
   ip_to_pay_total:        { fr: 'À payer (total)', en: 'To pay (total)', es: 'A pagar (total)' },
   ip_no_instructors:      { fr: 'Aucun moniteur trouvé.', en: 'No instructors found.', es: 'No se encontraron instructores.' },
 
