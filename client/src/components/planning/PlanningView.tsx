@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useMemo, useEffect, type JSX } from 'react'
+import { useState, useCallback, useRef, useMemo, useEffect, useLayoutEffect, type JSX } from 'react'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import PlanningRow from './PlanningRow'
@@ -330,25 +330,26 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
     setNavMonthIdx(newIdx)
     scrollToMonthIdx(newIdx)
   }
+  /** Puts today's column in the middle of the grid. False when there is nothing
+   *  to centre on: grid not mounted, or today outside the displayed season. The
+   *  browser clamps scrollLeft at both ends of the season. */
+  const centerOnToday = useCallback(() => {
+    const el = scrollRef.current
+    if (!el || todayIndex < 0 || todayIndex >= totalDays) return false
+    // 80 = the w-20 sticky label column.
+    el.scrollLeft = 80 + (todayIndex + 0.5) * CELL_W - el.clientWidth / 2
+    return true
+  }, [todayIndex, totalDays])
+
   const goToNow = () => {
     setNavMonthIdx(currentMonthIdx)
-    const el = scrollRef.current
-    if (el && todayIndex >= 0 && todayIndex < totalDays) {
-      // Today's column, a couple of days in from the sticky label: on a phone a
-      // month is ~1000px wide, so landing on the 1st leaves today off-screen.
-      el.scrollLeft = Math.max(0, (todayIndex - 2) * CELL_W)
-    } else {
-      scrollToMonthIdx(currentMonthIdx)
-    }
+    if (!centerOnToday()) scrollToMonthIdx(currentMonthIdx)
   }
 
   const changeSeason = (delta: number) => {
     setSeasonOffset(o => Math.min(seasonBounds.max, Math.max(seasonBounds.min, o + delta)))
     setNavMonthIdx(0)
-    // scroll back to the first month of the new season after re-render
-    setTimeout(() => {
-      if (scrollRef.current) scrollRef.current.scrollLeft = 0
-    }, 0)
+    // the scroll position of the new season is set by the layout effect below
   }
 
   // ── Local state synced from hooks (needed for optimistic drag updates) ──────
@@ -436,6 +437,16 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
   // ── Tabs / lesson view ───────────────────────────────────────────
   const [planningTab, setPlanningTab] = useState<'accommodations' | 'lessons' | 'now' | 'forecast' | 'outlook'>('accommodations')
   useTrackTab('planning', planningTab)
+
+  // The grid opens on today — on page load, when coming back to this tab and
+  // when the season changes; a season without today starts at its first day.
+  // Runs again if the `seasons` rows arrive and move the window, but not on a
+  // data refresh, which must not undo the user's own scrolling.
+  useLayoutEffect(() => {
+    if (planningTab !== 'accommodations') return
+    if (centerOnToday()) setNavMonthIdx(currentMonthIdx)
+    else if (scrollRef.current) scrollRef.current.scrollLeft = 0
+  }, [planningTab, centerOnToday, currentMonthIdx])
   const [weekStart, setWeekStart] = useState<Date>(() => getMondayOfWeek(new Date()))
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {
