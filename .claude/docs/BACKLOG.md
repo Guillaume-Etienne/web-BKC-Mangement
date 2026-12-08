@@ -4,6 +4,11 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 📅 2026-12-08 — Date de relance sur les demandes (`follow_up_at`) — migration faite, UI à coder
+- Migration `2026-12-08_enquiries_follow_up_at.sql` **TEST + PROD ✅** (colonne date NULL, anon : 0 grant, curl anon 42501 lecture et écriture sur les deux bases).
+- Données PROD : 5 dates posées (tri validé gui 08/12) — 1 au 05/01/2027 (waiting), 4 au 01/06/2027 (lost, reports « saison prochaine »). Statuts inchangés.
+- **Reste : tout le code** (brief pour une session web) — règle To chase étendue (`utils/enquiries.ts`), liste de travail + chip, Home pending actions, `followUps.ts`, fiche (boutons +1 week / +1 month / January / Next season), clôture de saison, taux de transformation, MCP. Règle détaillée : ENQUIRIES.md § Le modèle.
+
 ## ✅ Livré 2026-12-07 — Compta → Moniteurs replié (**à pousser**, vu sur TEST)
 - Relevé en lignes dépliables (Cours par semaine / Dettes / Repas / Paiements) + barre solde avec bouton payer ; les 5 tuiles par moniteur supprimées. Corrigé au passage : montant blanc sur blanc dans l'onglet actif ; repas gratuit avec prix forcé compté mais pas listé.
 - « Payé jusqu'où » (OK gui) : paiements + repas + dettes imputés sur les cours les plus anciens (`instructorSettlement.ts`, testé), « X € dus » par semaine et par cours, semaines soldées regroupées. Convention d'affichage, aucun lien en base, pas de migration. Pas d'affichage si 0 € de cours (associés).

@@ -57,6 +57,13 @@ Points tranchés :
   Cinq, pas douze. Chaque statut a **sa couleur**, et la couleur est un critère de tri et de
   filtre à part entière — c'est comme ça que gui retrouve ses fiches.
 - **Silence** : jours depuis le dernier échange. Orange à **7 jours** (à réajuster à l'usage).
+- **Date de relance** `follow_up_at` (date, NULL) — *2026-12-08, colonne en base TEST + PROD, UI
+  pas encore codée*. Pour les reports (« saison prochaine », « en janvier ») : posée quel que soit
+  le statut, `lost` compris, **sans toucher au statut**. Règle décidée avec gui : date future =
+  silence en pause ; échue ou à ≤ 7 j = dans To chase, même `lost` (remonte dans la liste de
+  travail) ; pas de date = règle du silence inchangée. Pas de badge menu, pas d'onglet à part. Un
+  `lost` avec date future **n'est pas une perte** dans le taux de transformation (gui) ; la clôture
+  de saison ne le propose jamais. Raccourci « Next season » = 1er juin suivant.
 - **Origine** : « sa raison d'être, c'est la statistique » (gui). Donc **une liste déroulante**
   sur le formulaire public, **alimentée et modifiable par gui** — décision gui du 2026-08-14.
   Ce que ça implique :
