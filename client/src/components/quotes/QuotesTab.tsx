@@ -36,7 +36,9 @@ export default function QuotesTab() {
   const { data: referencePrices } = useTable<TransferReferencePrice>('transfer_reference_prices')
   const { data: partnerHotels } = usePartnerHotels()
 
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenIdState] = useState<string | null>(null)
+  // The list and the editor are different screens: each starts at the top.
+  const setOpenId = (id: string | null) => { setOpenIdState(id); window.scrollTo({ top: 0 }) }
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newEnquiry, setNewEnquiry] = useState('')

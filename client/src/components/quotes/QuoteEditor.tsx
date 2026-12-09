@@ -14,7 +14,7 @@ import QuoteCatalogPicker from './QuoteCatalogPicker'
 
 type WriteResult = PromiseLike<{ error: { message: string } | null }>
 
-const cellInput = 'w-full px-1.5 py-1 border border-transparent hover:border-gray-300 dark:hover:border-gray-700 focus:border-blue-500 rounded bg-transparent text-sm focus:outline-none focus:bg-white dark:focus:bg-gray-950'
+const cellInput = 'min-w-0 px-1.5 py-1 border border-transparent hover:border-gray-300 dark:hover:border-gray-700 focus:border-blue-500 rounded bg-transparent text-sm focus:outline-none focus:bg-white dark:focus:bg-gray-950'
 const fieldCls = 'px-2 py-1.5 border rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200'
 
 /** An input that keeps its own draft while focused and saves on blur / Enter.
@@ -253,15 +253,15 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
         <table className="w-full text-sm">
           <thead className="bg-gray-50 dark:bg-gray-800/60 text-xs text-gray-600 dark:text-gray-400">
             <tr>
-              <th className="text-left font-medium px-2 py-2 min-w-[16rem]">Line</th>
+              <th className="text-left font-medium px-2 py-2 min-w-[22rem]">Line</th>
               <th className="text-right font-medium px-2 py-2 w-32">Unit price</th>
               {opts.map(o => (
-                <th key={o.id} className="px-2 py-2 min-w-[9.5rem] align-top border-l border-gray-200 dark:border-gray-700">
+                <th key={o.id} className="px-2 py-2 min-w-[11rem] align-top border-l border-gray-200 dark:border-gray-700">
                   <div className="flex items-center gap-1">
                     <button onClick={() => updateOption(o.id, { is_chosen: !o.is_chosen })}
                       title={o.is_chosen ? 'Chosen option' : 'Mark as the chosen option'}
                       className={o.is_chosen ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'}>★</button>
-                    <CommitInput label="Option name" value={o.label} className={`${cellInput} font-semibold text-gray-800 dark:text-gray-200`}
+                    <CommitInput label="Option name" value={o.label} className={`${cellInput} flex-1 font-semibold text-gray-800 dark:text-gray-200`}
                       onCommit={v => v.trim() && updateOption(o.id, { label: v.trim() })} />
                     <button onClick={() => deleteOption(o)} aria-label={`Delete ${o.label}`} className="text-gray-300 hover:text-red-500">✕</button>
                   </div>
@@ -295,7 +295,7 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
                 ...rows.map(l => (
                   <tr key={l.id} className="border-t border-gray-100 dark:border-gray-800 align-top">
                     <td className="px-2 py-1">
-                      <CommitInput label="Line label" value={l.label} className={`${cellInput} text-gray-800 dark:text-gray-200`}
+                      <CommitInput label="Line label" value={l.label} className={`${cellInput} w-full text-gray-800 dark:text-gray-200`}
                         onCommit={v => v.trim() && updateLine(l.id, { label: v.trim() })} />
                       <div className="flex flex-wrap gap-x-2 px-1.5 text-[11px] text-gray-400">
                         {!l.source_kind && (
@@ -347,7 +347,7 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
                               <button onClick={() => setQty(l, o.id, '')} title={`Back to ${QTY_RULE_LABEL[l.qty_rule]}`}
                                 className="text-gray-300 hover:text-blue-500 text-xs">↺</button>
                             )}
-                            <span className={`ml-auto tabular-nums ${qty ? 'text-gray-900 dark:text-gray-100' : 'text-gray-300 dark:text-gray-600'}`}>
+                            <span className={`ml-auto whitespace-nowrap tabular-nums ${qty ? 'text-gray-900 dark:text-gray-100' : 'text-gray-300 dark:text-gray-600'}`}>
                               {fmtEur(qty * Number(l.unit_price))}
                             </span>
                           </div>

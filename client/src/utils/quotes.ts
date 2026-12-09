@@ -247,8 +247,9 @@ export function buildCatalog(input: CatalogInput): CatalogEntry[] {
     }
   }
 
-  // Our public rates, then the volume tiers of lessons.
-  for (const p of input.priceItems) {
+  // Our public rates, in section order, then the volume tiers of lessons.
+  const rank = (p: PriceItem) => QUOTE_SECTIONS.findIndex(s => s.key === (PRICE_SECTION[p.category] ?? 'other'))
+  for (const p of [...input.priceItems].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))) {
     const section = PRICE_SECTION[p.category] ?? 'other'
     const label = p.category === 'rental' ? `Rental — ${p.name}` : p.category === 'lesson' ? `${p.name} lesson` : p.name
     out.push({
