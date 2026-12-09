@@ -68,6 +68,7 @@ export const pagesI18n = {
   tab_enquiries:   { fr: 'Demandes',        en: 'Enquiries',     es: 'Consultas' },
   tab_submissions: { fr: 'Soumissions',     en: 'Submissions',   es: 'Presentaciones' },
   tab_booking_forms: { fr: 'Formulaires de réservation', en: 'Booking forms', es: 'Formularios de reserva' },
+  tab_quotes: { fr: 'Devis', en: 'Quotes', es: 'Presupuestos' },
   tab_archive:     { fr: 'Archive',         en: 'Archive',       es: 'Archivo' },
 
   // DocumentsPage

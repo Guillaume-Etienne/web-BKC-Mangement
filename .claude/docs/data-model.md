@@ -472,6 +472,38 @@ valeur d'enum**, pas une colonne — c'est pour ça que `lesson_type` et `rental
 > location : tous sortis en base). `category='taxi'` a disparu — ces lignes n'étaient
 > lues par personne, le vrai réglage taxi est dans `taxi_pricing_defaults`.
 
+### `quotes` / `quote_options` / `quote_lines` — devis, étape 1 (2026-12-09)
+
+Écran **Requests → 💶 Quotes** (`components/quotes/`), calculs purs `utils/quotes.ts` (testé).
+Calqué sur les Excel de gui (`Sales/Budgets/2026 2027`) : lignes en bas, **options en colonnes**
+(1 sem / 2 sem…), qty × prix, sous-total, part agence, extensions, total, prix / pers.
+Migration `2026-12-09_quotes.sql`, **admin only** (aucun GRANT anon, 42501 vérifié TEST+PROD).
+
+- `quotes` : `title`, `enquiry_id`, `client_id`, `agency_id` (NULL = direct), **`agency_pricing` +
+  `agency_commission_pct` figés** au choix de l'agence, `status` draft/sent/accepted/declined
+  (`sent_at` posé au 1er passage à sent), `arrival_date`, `valid_until`, `language`, `notes` (interne).
+- `quote_options` : une colonne = `label`, `party_size`, `nights`, `is_chosen` (★).
+- `quote_lines` : `section` (transfer/accommodation/lessons/rental/center/food/activity/extension/other),
+  `unit_price` **EUR figé à l'ajout** (modifiable ; le modifier efface `price_original`),
+  `price_original` + `currency_original` (USD Kruger / MZN hôtels, affichés, jamais sommés),
+  `source_kind`/`source_ref` (d'où vient le prix), `qty_rule` (pax / nights / pax_nights / two_way),
+  `markup_applies` (passe par l'agence ; false par défaut sur les extensions),
+  **`quantities` jsonb `{option_id: qty}` = seulement les qty tapées** : une ligne à règle suit
+  son option tant que rien n'est tapé (↺ pour y revenir). Clé d'une option supprimée = morte, sans effet.
+
+> 💶 **Règle agence (gui, 2026-12-09)** : `agencies.quote_pricing` —
+> `markup` (Adekua 12 %, Decathlon) : nos prix **+ ce qu'ils prennent sur le total** →
+> brut = net / (1 − %) (920 → 1 045,45, **pas** × 1,12 qui laisse 906,75) ;
+> `own_grid` (Fun & Fly) : leur grille telle qu'ils la paient, part retenue affichée → « BKC net ».
+> La part ne porte que sur les lignes `markup_applies`.
+
+Catalogue « + Add line » (`buildCatalog`) : grille agence si `own_grid` · taxi par défaut
+(`taxi_pricing_defaults.default_price_eur`, × 2) · `room_rates` (maison entière `full_…`, chambres,
+bungalows ; rien pour `external_billing`) · `price_items` + `price_tiers` · Kruger
+(`transfer_reference_prices` page kruger, USD → € au **`taxi_pricing_defaults.usd_per_eur`**, Options →
+Pricing → 💵 USD rate, palier « fits N pax ») · `partner_hotels` (MZN → € au taux courant).
+Ligne libre possible (section choisie à la main). Aucun prix en dur.
+
 ### `agencies` / `agency_rate_items` / `agency_billing_lines` — fondations posées 2026-08-16
 
 Facturation aux agences partenaires (Fun&Fly & co.) : elles envoient des clients, le centre

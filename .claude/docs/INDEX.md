@@ -113,6 +113,7 @@ enregistré — et la base n'a rien. Corrigé partout le 2026-07-31. Pattern sel
 | SharedLink params par type | `data-model.md` | § shared_links |
 | Formulaire public : table file d'attente | `data-model.md` | § form_submissions |
 | **Avant-réservation (demandes / prospects)** — conception + avancement | `ENQUIRIES.md` | tout |
+| **Devis (quotes)** — tables, règle agence (net / (1 − %)), catalogue | `data-model.md` | § quotes (2026-12-09) · code `utils/quotes.ts` |
 | **Walk-ins (clients de passage) & packs d'heures** — conception + étape 1 livrée | `WALK_INS.md` · règles `utils/dayVisitor.ts` | tout |
 | **Relevé Palmeiras** (bungalows, commission 15 % auto, loyer MZN, CB, règlements, page partagée `palmeiras`) | `PALMEIRAS_ACCOUNT.md` | tout |
 | **Intégrer le formulaire de demande sur le site** (iframe, `lang`, en-têtes) | `ENQUIRY_FORM_EMBED.md` | à donner tel quel au projet site web |

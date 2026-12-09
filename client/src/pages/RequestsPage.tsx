@@ -5,6 +5,7 @@ import { i18n } from '../data/i18n'
 import type { Enquiry, FormSubmission } from '../types/database'
 import EnquiriesPage from './EnquiriesPage'
 import SubmissionsPage from './SubmissionsPage'
+import QuotesTab from '../components/quotes/QuotesTab'
 import { isQualified, isSettled } from '../utils/enquiries'
 import { useTrackTab } from '../hooks/useTrackTab'
 
@@ -20,7 +21,7 @@ import { useTrackTab } from '../hooks/useTrackTab'
  *  badge that never reaches zero stops being read. The chasing lives in the
  *  Home pending actions and in the table's own "To chase" chip. */
 
-type Tab = 'enquiries' | 'forms'
+type Tab = 'enquiries' | 'forms' | 'quotes'
 
 interface Props {
   /** Set by the global search: open this enquiry straight away. */
@@ -50,6 +51,7 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Prop
   const tabs: { key: Tab; label: string; icon: string; count: number }[] = [
     { key: 'enquiries', label: i18n.pages.tab_enquiries[lang], icon: '📣', count: newEnquiries },
     { key: 'forms', label: i18n.pages.tab_booking_forms[lang], icon: '📝', count: newForms },
+    { key: 'quotes', label: i18n.pages.tab_quotes[lang], icon: '💶', count: 0 },
   ]
 
   return (
@@ -79,7 +81,9 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Prop
       <div className="-mt-4">
         {tab === 'enquiries'
           ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} />
-          : <SubmissionsPage />}
+          : tab === 'forms'
+            ? <SubmissionsPage />
+            : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab /></div>}
       </div>
     </div>
   )

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { whatBlocksDelete, deleteErrorMessage } from '../../utils/deleteGuard'
 import { supabase } from '../../lib/supabase'
 import { useAgencies, useAgencyRateItems } from '../../hooks/useAgencies'
-import type { Agency, AgencyRateItem, AgencyRateCategory } from '../../types/database'
+import type { Agency, AgencyRateItem, AgencyRateCategory, QuotePricing } from '../../types/database'
 import { AGENCY_RATE_CATEGORIES, compareRateItems } from '../../types/database'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
@@ -22,9 +22,10 @@ interface AgencyFormData {
   short_code: string | null
   notes: string | null
   is_active: boolean
+  quote_pricing: QuotePricing
 }
 interface AgencyFormProps {
-  initial: { name: string; commission_percent: string; short_code: string; notes: string; is_active: boolean }
+  initial: { name: string; commission_percent: string; short_code: string; notes: string; is_active: boolean; quote_pricing: QuotePricing }
   title: string
   onSave: (data: AgencyFormData) => Promise<void>
   onClose: () => void
@@ -36,6 +37,7 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
   const [shortCode,  setShortCode]  = useState(initial.short_code)
   const [notes,      setNotes]      = useState(initial.notes)
   const [active,     setActive]     = useState(initial.is_active)
+  const [quotePricing, setQuotePricing] = useState<QuotePricing>(initial.quote_pricing)
   const [saving,     setSaving]     = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
@@ -49,6 +51,7 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
       short_code: shortCode.trim() || null,
       notes: notes.trim() || null,
       is_active: active,
+      quote_pricing: quotePricing,
     })
     setSaving(false)
   }
@@ -87,6 +90,19 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
               onChange={e => setCommission(e.target.value)}
               placeholder="e.g. 20"
               className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Quotes are priced with</label>
+            <select value={quotePricing} onChange={e => setQuotePricing(e.target.value as QuotePricing)}
+              className="w-full px-3 py-2 border rounded-lg text-sm bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="markup">Our prices + their commission on top</option>
+              <option value="own_grid">Their own rate card</option>
+            </select>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+              {quotePricing === 'markup'
+                ? 'The price is raised by exactly what they take, so we keep our net: 920 € at 12 % → 1,045.45 €.'
+                : 'The quote uses their rate card as they pay it; the share they keep is shown.'}
+            </p>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Notes</label>
@@ -498,7 +514,7 @@ export default function AgenciesTab() {
       {/* ── Modals ───────────────────────────────────────────────────────── */}
       {showForm && (
         <AgencyForm
-          initial={{ name: '', commission_percent: '', short_code: '', notes: '', is_active: true }}
+          initial={{ name: '', commission_percent: '', short_code: '', notes: '', is_active: true, quote_pricing: 'markup' }}
           title={i18n.management.title_new_agency[lang]}
           onSave={handleCreate}
           onClose={() => setShowForm(false)}
@@ -512,6 +528,7 @@ export default function AgenciesTab() {
             short_code: editing.short_code ?? '',
             notes: editing.notes ?? '',
             is_active: editing.is_active,
+            quote_pricing: editing.quote_pricing ?? 'markup',
           }}
           title={`${i18n.common.btn_edit[lang]} ${editing.name}`}
           onSave={handleEdit}

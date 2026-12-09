@@ -1,0 +1,180 @@
+// Requests → Quotes (devis), step 1 (2026-12-09): the list, and one quote at a
+// time in the spreadsheet-like editor. The client-facing page is step 2; turning
+// an accepted option into a booking is step 3 (BACKLOG § Quotes).
+import { useMemo, useState } from 'react'
+import { supabase } from '../../lib/supabase'
+import { useTable } from '../../hooks/useSupabase'
+import { useQuotes, useQuoteLines, useQuoteOptions } from '../../hooks/useQuotes'
+import { useAgencies, useAgencyRateItems } from '../../hooks/useAgencies'
+import { usePriceTiers } from '../../hooks/usePriceTiers'
+import { useAccommodations, useRooms } from '../../hooks/useAccommodations'
+import { usePartnerHotels } from '../../hooks/useActivities'
+import { notifyError } from '../../lib/notify'
+import { fmtDate, toISODate } from '../../utils/dates'
+import { FALLBACK_TAXI_PRICING } from '../../utils/taxiPricing'
+import { QUOTE_STATUS_STYLE, buildCatalog, fmtEur, optionTotals } from '../../utils/quotes'
+import type {
+  Enquiry, PriceItem, Quote, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
+} from '../../types/database'
+import QuoteEditor from './QuoteEditor'
+
+const fieldCls = 'px-2 py-1.5 border rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200'
+
+export default function QuotesTab() {
+  const quotesQ = useQuotes()
+  const optionsQ = useQuoteOptions()
+  const linesQ = useQuoteLines()
+  const { data: agencies } = useAgencies()
+  const { data: agencyItems } = useAgencyRateItems()
+  const { data: enquiries } = useTable<Enquiry>('enquiries')
+  const { data: priceItems } = useTable<PriceItem>('price_items')
+  const { data: priceTiers } = usePriceTiers()
+  const { data: accommodations } = useAccommodations()
+  const { data: rooms } = useRooms()
+  const { data: roomRates } = useTable<RoomRate>('room_rates')
+  const { data: taxiDefaults } = useTable<TaxiPricingDefaults>('taxi_pricing_defaults', { order: 'updated_at', ascending: false })
+  const { data: referencePrices } = useTable<TransferReferencePrice>('transfer_reference_prices')
+  const { data: partnerHotels } = usePartnerHotels()
+
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newEnquiry, setNewEnquiry] = useState('')
+
+  const refresh = () => { quotesQ.refresh(); optionsQ.refresh(); linesQ.refresh() }
+  const quotes = quotesQ.data
+  const open = quotes.find(q => q.id === openId) ?? null
+  const optionsOf = (id: string) => optionsQ.data.filter(o => o.quote_id === id)
+  const linesOf = (id: string) => linesQ.data.filter(l => l.quote_id === id)
+
+  const openPartySize = open
+    ? (optionsQ.data.filter(o => o.quote_id === open.id).sort((a, b) => a.sort_order - b.sort_order)[0]?.party_size ?? 2)
+    : 2
+  const openAgencyId = open?.agency_id ?? null
+  const openPricing = open?.agency_pricing ?? null
+  const catalog = (() => {
+    const agency = agencies.find(a => a.id === openAgencyId) ?? null
+    const taxi = taxiDefaults[0] ?? FALLBACK_TAXI_PRICING
+    return buildCatalog({
+      pricing: openPricing,
+      priceItems, priceTiers, accommodations, rooms, roomRates,
+      taxiPriceEur: taxiDefaults[0]?.default_price_eur ?? null,
+      agencyItems: agency ? agencyItems.filter(i => i.agency_id === agency.id) : [],
+      agencyName: agency?.name ?? null,
+      referencePrices, partnerHotels,
+      usdPerEur: Number(taxi.usd_per_eur ?? 0),
+      eurMznRate: Number(taxi.eur_mzn_rate),
+      partySize: openPartySize,
+    })
+  })()
+
+  const openEnquiries = useMemo(() => enquiries
+    .filter(e => e.status !== 'won' && e.status !== 'lost')
+    .sort((a, b) => b.created_at.localeCompare(a.created_at)), [enquiries])
+
+  const create = async () => {
+    const enquiry = enquiries.find(e => e.id === newEnquiry) ?? null
+    const title = newTitle.trim() || enquiry?.name || ''
+    if (!title) { notifyError('Give the quote a name (or pick an enquiry).'); return }
+    const { data: q, error } = await supabase.from('quotes').insert([{
+      title,
+      enquiry_id: enquiry?.id ?? null,
+      language: enquiry?.language ?? 'en',
+    }]).select().single()
+    if (error || !q) { notifyError('Error: ' + (error?.message ?? 'no quote created')); return }
+    const { error: e2 } = await supabase.from('quote_options').insert([{
+      quote_id: q.id, sort_order: 0, label: 'Option A', party_size: enquiry?.party_size ?? 2, nights: 7,
+    }])
+    if (e2) notifyError('Quote created, but its first option failed: ' + e2.message)
+    setCreating(false); setNewTitle(''); setNewEnquiry('')
+    refresh()
+    setOpenId(q.id)
+  }
+
+  if (open) {
+    return (
+      <QuoteEditor quote={open} options={optionsOf(open.id)} lines={linesOf(open.id)}
+        agencies={agencies} enquiries={enquiries} catalog={catalog}
+        onBack={() => setOpenId(null)} refresh={refresh} />
+    )
+  }
+
+  const summary = (q: Quote) => {
+    const opts = optionsOf(q.id).sort((a, b) => a.sort_order - b.sort_order)
+    const shown = opts.find(o => o.is_chosen) ?? opts[0]
+    if (!shown) return null
+    const t = optionTotals(linesOf(q.id), shown, { pricing: q.agency_pricing, commissionPct: Number(q.agency_commission_pct) })
+    return { opts, shown, t }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          Options side by side, prices from the app's current rates (frozen on each line, always editable).
+        </p>
+        {!creating && (
+          <button onClick={() => setCreating(true)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold text-sm">+ New quote</button>
+        )}
+      </div>
+
+      {creating && (
+        <div className="bg-white dark:bg-gray-900 rounded-lg shadow p-4 flex flex-wrap items-end gap-3 text-xs text-gray-600 dark:text-gray-400">
+          <label className="block">
+            <span className="block mb-1">From an enquiry (optional)</span>
+            <select value={newEnquiry} onChange={e => setNewEnquiry(e.target.value)} className={`${fieldCls} max-w-[18rem]`}>
+              <option value="">—</option>
+              {openEnquiries.map(e => (
+                <option key={e.id} value={e.id}>{e.name}{e.arrival_month ? ` · ${e.arrival_month}` : ''}{e.party_size ? ` · ${e.party_size} pax` : ''}</option>
+              ))}
+            </select>
+          </label>
+          <label className="block flex-1 min-w-[12rem]">
+            <span className="block mb-1">Name</span>
+            <input value={newTitle} onChange={e => setNewTitle(e.target.value)} autoFocus
+              placeholder={enquiries.find(e => e.id === newEnquiry)?.name ?? 'e.g. Paul — S9, 4 pax'}
+              onKeyDown={e => { if (e.key === 'Enter') create() }}
+              className={`${fieldCls} w-full`} />
+          </label>
+          <button onClick={() => setCreating(false)}
+            className="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-lg font-medium text-sm">Cancel</button>
+          <button onClick={create} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm">Create</button>
+        </div>
+      )}
+
+      {quotesQ.loading && quotes.length === 0 ? (
+        <p className="text-sm text-gray-400">Loading…</p>
+      ) : quotes.length === 0 ? (
+        <p className="text-sm text-gray-400 italic">No quote yet.</p>
+      ) : (
+        <div className="bg-white dark:bg-gray-900 rounded-lg shadow divide-y divide-gray-100 dark:divide-gray-800">
+          {quotes.map(q => {
+            const s = summary(q)
+            const agency = agencies.find(a => a.id === q.agency_id)
+            return (
+              <button key={q.id} onClick={() => setOpenId(q.id)}
+                className="w-full flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800/50">
+                <span className="font-mono text-xs text-gray-400 w-12">Q-{q.quote_number}</span>
+                <span className="flex-1 min-w-[10rem] font-medium text-gray-900 dark:text-gray-100">
+                  {q.title}
+                  {agency && <span className="ml-2 text-xs font-normal text-gray-500">via {agency.name}</span>}
+                </span>
+                {s && (
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {s.opts.length > 1 ? `${s.opts.length} options · ` : ''}{s.shown.party_size} pax · {s.shown.nights} nights
+                  </span>
+                )}
+                <span className="tabular-nums font-semibold text-gray-900 dark:text-gray-100 w-28 text-right">
+                  {s ? fmtEur(s.t.total) : '—'}
+                </span>
+                <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${QUOTE_STATUS_STYLE[q.status]}`}>{q.status}</span>
+                <span className="text-xs text-gray-400 w-24 text-right">{fmtDate(toISODate(new Date(q.created_at)))}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

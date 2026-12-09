@@ -181,6 +181,8 @@ export interface Agency {
   short_code: string | null
   notes: string | null
   is_active: boolean
+  /** How its quotes are priced (2026-12-09). Optional: absent before the migration. */
+  quote_pricing?: QuotePricing
 }
 
 export interface AgencyRateItem {
@@ -503,6 +505,8 @@ export interface TaxiPricingDefaults {
   default_driver_mzn: number    // default driver payment MZN (e.g. 6000)
   default_manager_mzn: number   // default manager commission MZN (e.g. 1000)
   eur_mzn_rate: number          // the latest rate, kept in step by a trigger on eur_mzn_rates: do not write it
+  /** 1 € = … USD, for the Kruger prices in quotes (2026-12-09). Optional: absent before the migration. */
+  usd_per_eur?: number
   updated_at: string
 }
 
@@ -599,6 +603,69 @@ export interface PartnerHotel {
   is_active:             boolean
   notes:                 string | null
   created_at:            string
+}
+
+// ── Quotes (devis), 2026-12-09 — migration 2026-12-09_quotes.sql ──────────────
+// Modelled on gui's quote spreadsheets: options side by side, qty × frozen unit
+// price per line, the agency's share on top, extensions, total and per person.
+// Admin only (no anon grant). Pure maths in utils/quotes.ts.
+
+export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'declined'
+/** 'markup': our prices grossed up by what the agency takes (net / (1 − %)).
+ *  'own_grid': the agency's own rate card, as they pay it. */
+export type QuotePricing = 'markup' | 'own_grid'
+export type QuoteSection =
+  | 'transfer' | 'accommodation' | 'lessons' | 'rental' | 'center'
+  | 'food' | 'activity' | 'extension' | 'other'
+/** How a line's quantity follows its option, unless typed by hand. */
+export type QuoteQtyRule = 'pax' | 'nights' | 'pax_nights' | 'two_way'
+
+export interface Quote {
+  id: string
+  quote_number: number
+  created_at: string
+  updated_at: string
+  title: string
+  enquiry_id: string | null
+  client_id: string | null
+  agency_id: string | null              // null = direct client
+  agency_pricing: QuotePricing | null   // frozen when the agency is picked
+  agency_commission_pct: number         // frozen too
+  arrival_date: string | null
+  language: string
+  status: QuoteStatus
+  sent_at: string | null
+  valid_until: string | null
+  notes: string | null
+}
+
+export interface QuoteOption {
+  id: string
+  quote_id: string
+  sort_order: number
+  label: string
+  party_size: number
+  nights: number
+  is_chosen: boolean
+}
+
+export interface QuoteLine {
+  id: string
+  quote_id: string
+  sort_order: number
+  section: QuoteSection
+  label: string
+  unit: string | null
+  unit_price: number                    // EUR, frozen when added, editable
+  price_original: number | null         // the source's own figure, when not in EUR
+  currency_original: 'USD' | 'MZN' | null
+  source_kind: string | null
+  source_ref: string | null
+  qty_rule: QuoteQtyRule | null
+  markup_applies: boolean               // goes through the agency (share added / taken)
+  /** option id → quantity typed by hand. A line with a rule follows its option
+   *  until a value is typed here. */
+  quantities: Record<string, number>
 }
 
 export interface PartnerHotelRoom {

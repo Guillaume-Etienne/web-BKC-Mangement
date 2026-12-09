@@ -14,7 +14,7 @@ export const KNOWN_TABS: Record<string, readonly string[]> = {
   activities: ['providers', 'safaris'],
   documents:  ['overview', 'visa', 'summary', 'guide', 'welcome', 'templates'],
   equipment:  ['inventory', 'rentals', 'revenue', 'assets'],
-  requests:   ['enquiries', 'forms'],
+  requests:   ['enquiries', 'forms', 'quotes'],
   taxis:      ['planning', 'finance', 'drivers'],
   management: OPTIONS_GROUPS.flatMap(g => g.items.map(i => i.id)),
 }

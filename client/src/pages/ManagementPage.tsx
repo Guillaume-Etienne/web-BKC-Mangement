@@ -14,6 +14,7 @@ import SeasonsTab from '../components/management/SeasonsTab'
 import SourcesTab from '../components/management/SourcesTab'
 import DatabaseTab from '../components/management/DatabaseTab'
 import EurMznRatesPanel from '../components/management/EurMznRatesPanel'
+import UsdRatePanel from '../components/management/UsdRatePanel'
 import AgenciesTab from '../components/management/AgenciesTab'
 import TransferReferencePricesTab from '../components/management/TransferReferencePricesTab'
 import { todayISO, addDaysISO, fmtDate } from '../utils/dates'
@@ -779,6 +780,7 @@ export default function ManagementPage() {
             })}
 
             <EurMznRatesPanel onChanged={refreshTaxiDefaults} />
+            <UsdRatePanel defaults={taxiPricingDefaults} onChanged={refreshTaxiDefaults} />
 
             {/* Taxi Pricing Defaults */}
             <FoldSection title="🚕 Taxi Pricing Defaults" forceOpen={taxiPricingEditing}
