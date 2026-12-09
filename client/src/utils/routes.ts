@@ -9,7 +9,7 @@ import type { Page } from '../components/pending/pendingActions'
 // The manifest's `shortcuts` (public/manifest.webmanifest) point at these paths —
 // renaming one here means renaming it there too.
 
-const PAGES: readonly Page[] = [
+export const PAGES: readonly Page[] = [
   'home', 'planning', 'bookings', 'clients', 'management', 'taxis',
   'equipment', 'documents', 'accounting', 'activities', 'requests',
 ]

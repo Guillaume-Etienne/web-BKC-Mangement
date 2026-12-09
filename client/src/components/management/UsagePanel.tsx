@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../../lib/supabase'
 import { addDaysISO, todayISO } from '../../utils/dates'
+import { KNOWN_PAGES, KNOWN_TABS } from '../../lib/usageCatalog'
 
 /** Which screens gui and Teresa actually open — to decide what the menu can lose.
  *
@@ -18,8 +19,15 @@ const PERIODS = [
 ] as const
 
 interface Line { key: string; page: string; tab: string | null; total: number; by: Record<string, number> }
-/** A page and the tabs opened under it. */
+/** A page and its tabs (the ones never opened are there too, at 0). */
 interface Group { head: Line; tabs: Line[] }
+
+const SORTS = [
+  { id: 'most',  label: 'Most used' },
+  { id: 'least', label: 'Least used' },
+  { id: 'az',    label: 'A → Z' },
+] as const
+type SortId = (typeof SORTS)[number]['id']
 
 const COLORS = ['bg-blue-500', 'bg-amber-500', 'bg-emerald-500']
 
@@ -30,6 +38,7 @@ export default function UsagePanel() {
   const [missing, setMissing] = useState(false)
   // Pages whose tabs are unfolded. Empty = everything folded (the default).
   const [open, setOpen]       = useState<Set<string>>(new Set())
+  const [sort, setSort]       = useState<SortId>('most')
 
   useEffect(() => {
     setLoading(true)
@@ -49,25 +58,49 @@ export default function UsagePanel() {
     return [...t.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
   }, [rows])
 
-  // Pages by total desc; each page's tabs below it, also by total desc.
+  // Pages and tabs, sorted; the catalogue adds what was never opened (total 0).
   const groups = useMemo(() => {
     const byKey = new Map<string, Line>()
+    const line = (key: string): Line => {
+      const [page, tab = null] = key.split('#')
+      let l = byKey.get(key)
+      if (!l) { l = { key, page, tab, total: 0, by: {} }; byKey.set(key, l) }
+      return l
+    }
     for (const r of rows) {
-      const [page, tab = null] = r.page.split('#')
-      const l = byKey.get(r.page) ?? { key: r.page, page, tab, total: 0, by: {} }
+      const l = line(r.page)
       l.total += r.views
       l.by[r.user_label] = (l.by[r.user_label] ?? 0) + r.views
-      byKey.set(r.page, l)
     }
+    KNOWN_PAGES.forEach(p => line(p))
+    Object.entries(KNOWN_TABS).forEach(([p, tabs]) => tabs.forEach(t => line(`${p}#${t}`)))
+
+    const cmp = (x: Line, y: Line) =>
+      sort === 'az' ? (x.tab ?? x.page).localeCompare(y.tab ?? y.page)
+      : sort === 'least' ? x.total - y.total || (x.tab ?? x.page).localeCompare(y.tab ?? y.page)
+      : y.total - x.total || (x.tab ?? x.page).localeCompare(y.tab ?? y.page)
     const all = [...byKey.values()]
-    const pages = all.filter(l => !l.tab).sort((a, b) => b.total - a.total)
-    const tabsOf = (p: string) => all.filter(l => l.tab && l.page === p).sort((a, b) => b.total - a.total)
+    const pages = all.filter(l => !l.tab).sort(cmp)
+    const tabsOf = (p: string) => all.filter(l => l.tab && l.page === p).sort(cmp)
     const out: Group[] = pages.map(p => ({ head: p, tabs: tabsOf(p.page) }))
     // A tab whose page line is missing (page count lost) still shows, on its own.
     const shown = new Set(out.flatMap(g => g.tabs.map(t => t.key)))
-    all.filter(l => l.tab && !shown.has(l.key)).forEach(l => out.push({ head: l, tabs: [] }))
+    all.filter(l => l.tab && !shown.has(l.key)).sort(cmp).forEach(l => out.push({ head: l, tabs: [] }))
     return out
-  }, [rows])
+  }, [rows, sort])
+
+  // Headline numbers. A page's count is its opens; tabs are a finer grain, not added.
+  const summary = useMemo(() => {
+    const pages = groups.filter(g => !g.head.tab).map(g => g.head)
+    const tabs = groups.flatMap(g => g.tabs)
+    const top = [...pages].sort((x, y) => y.total - x.total)[0]
+    return {
+      opens: pages.reduce((n, l) => n + l.total, 0),
+      top: top && top.total > 0 ? top : null,
+      unusedPages: pages.filter(l => l.total === 0).length,
+      unusedTabs: tabs.filter(l => l.total === 0).length,
+    }
+  }, [groups])
 
   const foldable = groups.filter(g => g.tabs.length > 0)
   const allOpen = foldable.length > 0 && foldable.every(g => open.has(g.head.key))
@@ -110,18 +143,32 @@ export default function UsagePanel() {
         <p className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">Nothing counted yet for this period.</p>
       ) : (
         <>
+          <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
+            <b>{summary.opens}</b> page opens
+            {summary.top && <> · most used: <b>{summary.top.page}</b> ({summary.top.total})</>}
+            {' · '}
+            <span className={summary.unusedPages + summary.unusedTabs > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>
+              never opened: <b>{summary.unusedPages}</b> page{summary.unusedPages === 1 ? '' : 's'}, <b>{summary.unusedTabs}</b> tab{summary.unusedTabs === 1 ? '' : 's'}
+            </span>
+          </p>
           <div className="flex flex-wrap items-center gap-4 mb-3 text-xs text-gray-500 dark:text-gray-400">
             {people.map((p, i) => (
               <span key={p} className="flex items-center gap-1.5">
                 <span className={`inline-block w-3 h-3 rounded-sm ${COLORS[i % COLORS.length]}`} />{p}
               </span>
             ))}
+            <div className="ml-auto flex items-center gap-2">
+              <select value={sort} onChange={e => setSort(e.target.value as SortId)} aria-label="Sort"
+                className="rounded border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-1.5 py-0.5">
+                {SORTS.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
             {foldable.length > 0 && (
               <button onClick={() => setOpen(allOpen ? new Set() : new Set(foldable.map(g => g.head.key)))}
-                className="ml-auto px-2 py-0.5 rounded border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800">
+                className="px-2 py-0.5 rounded border border-gray-200 dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800">
                 {allOpen ? 'Collapse all' : 'Expand all'}
               </button>
             )}
+            </div>
           </div>
           <div className="space-y-1">
             {groups.map(g => {
@@ -149,9 +196,10 @@ interface RowProps {
 
 function Row({ l, people, max, fold }: RowProps) {
   const label = l.tab ?? l.page
+  const unused = l.total === 0
   return (
     <div className={`flex items-center gap-3 py-1 ${l.tab ? 'pl-6' : 'border-t border-gray-100 dark:border-gray-800 pt-2'}`}>
-      <div className={`w-32 sm:w-40 shrink-0 ${l.tab ? 'text-xs text-gray-500 dark:text-gray-400' : 'text-sm font-medium text-gray-800 dark:text-gray-200'}`}>
+      <div className={`w-32 sm:w-40 shrink-0 ${unused ? 'opacity-50' : ''} ${l.tab ? 'text-xs text-gray-500 dark:text-gray-400' : 'text-sm font-medium text-gray-800 dark:text-gray-200'}`}>
         {fold ? (
           <button onClick={fold.onToggle} aria-expanded={fold.open}
             title={fold.open ? 'Hide tabs' : `Show ${fold.count} tab${fold.count > 1 ? 's' : ''}`}
@@ -177,6 +225,8 @@ function Row({ l, people, max, fold }: RowProps) {
           )
         })}
       </div>
+      <div className="w-10 shrink-0 text-right text-sm font-semibold tabular-nums text-gray-700 dark:text-gray-300"
+        title="Total, all accounts">{l.total}</div>
     </div>
   )
 }
