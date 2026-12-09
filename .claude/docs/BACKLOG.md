@@ -4,7 +4,9 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
-## 💶 2026-12-09 — Devis (Quotes) — étape 1 livrée, **à pousser, jamais vu à l'écran**
+## 💶 2026-12-09 — Devis (Quotes) — étape 1 livrée, **à pousser** — vue à l'écran TEST + PROD (Claude in Chrome, 09/12) ✅
+- Tour TEST : création, catalogue (paliers Kruger « fits »), 2 options, qty tapée + ↺, mode Adekua (1 380 → +188,18, BKC net conservé), liste, Options (USD, Agencies), suppression. Corrigé au passage (`467b7d1`) : largeurs de la grille, ordre du catalogue, retour en haut.
+- 1er vrai devis PROD : **Q-1** (demande Thierry, Adékua) — 10 nuits, transferts, options San Martinho / Sunset avec **prix des nuits à 0 € à compléter** (San Martinho n'a aucun prix en base, « Sunset » n'existe pas comme logement). Cours non ajoutés.
 - Demande gui : module de devis sur le modèle des Excel `Sales/Budgets/2026 2027` (devis S9 4 pax + Kruger, devis Adekua, packs). Doc : `data-model.md` § quotes.
 - Décisions gui (09/12) : agence qui prend X % du total → **brut = net / (1 − X %)** ; prix = **les tarifs actuels de l'app** (les Excel sont de vieux prix), figés à la ligne, modifiables ; Kruger = données de la base (corrigées le 23/11), modifiables ; **un taux USD modifiable**.
 - Migration `2026-12-09_quotes.sql` **TEST + PROD ✅** (curl anon 42501 sur les 3 tables, lecture et écriture, les deux bases). F&F passé `quote_pricing = own_grid` ; `usd_per_eur` = **1,15 posé par défaut → à vérifier par gui** (Options → Pricing → 💵 USD rate).
