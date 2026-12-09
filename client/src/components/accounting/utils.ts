@@ -710,9 +710,11 @@ export interface SeasonTotals {
   accomRev: number
   lessonsRev: number
   rentalsRev: number
-  taxiRevGross: number
+  taxiRevGross: number       // client fares + agency transfers (at the agency's price, net of its commission)
   taxiCosts: number
   taxiMargin: number
+  taxiAgencyGross: number    // the agency-billed transfers inside taxiRevGross, before the agency's commission
+  taxiAgencyNet: number      // …and after it: moved here from agencyRev so each ride sits beside its own cost
   activitiesRev: number
   eventsRev: number
   centerAccessRev: number
@@ -720,7 +722,7 @@ export interface SeasonTotals {
   extrasRev: number          // hand-typed extras filed as `other` (the other categories sit in accom/rentals/events)
   agencyGross: number        // billed to partner agencies, before their commission
   agencyCommission: number   // what they retain
-  agencyRev: number          // what reaches us — the part counted in totalRevenue
+  agencyRev: number          // what reaches us, transfers excluded (they sit in the taxi margin) — the part counted in totalRevenue
   agencyOutstanding: number  // net billed to agencies and not yet paid
   totalRevenue: number
   billedNet: number          // owed BY CLIENTS (agency-billed rows excluded)
@@ -771,13 +773,31 @@ export function computeSeasonTotals(data: SharedAccountingData): SeasonTotals {
   const extrasRev       = extras('other')
 
   const activeTrips  = data.taxiTrips.filter(t => t.booking_id === null || activeIds.has(t.booking_id))
-  // Gross counts client-billed trips only — an agency transfer is invoiced on its
-  // own line, at the agency's catalogue price, so counting price_eur here too
-  // would bill the same ride twice. The COST stays on every active trip: the
-  // driver is paid either way, and dropping it would make the ride look free.
+  // A client-billed trip brings its fare. An agency-billed one is invoiced on its
+  // own line at the agency's catalogue price, NOT price_eur — counting price_eur
+  // would bill the same ride twice. What it brings is that line, net of the
+  // agency's commission: counted HERE, next to the driver it pays for, so the
+  // taxi margin is the margin of every ride (it read -699 € while the rides'
+  // revenue sat in the Agencies line — gui, 2026-12-09). The same euro is then
+  // taken out of agencyRev, so totalRevenue does not move. The COST stays on every
+  // active trip: the driver is paid either way.
   // On a dataset with no agency line this is identical to the previous formula.
-  const taxiRevGross = activeTrips.filter(t => !isAgencyBilled(t)).reduce((s, t) => s + t.price_eur, 0)
-  const taxiCosts    = activeTrips.reduce((s, t) => s + (t.price_eur - computeTaxiMarginEur(t, rateOn(data.eurMznRates, t.date, data.eurMznRate))), 0)
+  const cancelledIds = new Set(data.bookings.filter(b => b.status === 'cancelled').map(b => b.id))
+  const lineById     = new Map(data.agencyBillingLines.map(l => [l.id, l]))
+  const agencyTripLines = new Set<string>()   // one line, however many trips point at it
+  for (const t of activeTrips) {
+    const l = isAgencyBilled(t) ? lineById.get(t.agency_billing_line_id as string) : undefined
+    // same rule as computeAgencyTotals, or the euro would leave agencyRev without landing here
+    if (l && !cancelledIds.has(l.booking_id)) agencyTripLines.add(l.id)
+  }
+  let taxiAgencyGross = 0, taxiAgencyNet = 0
+  for (const id of agencyTripLines) {
+    const l = lineById.get(id)!
+    taxiAgencyGross += l.price
+    taxiAgencyNet   += l.price - agencyCommission(l, data.agencies)
+  }
+  const taxiRevGross = activeTrips.filter(t => !isAgencyBilled(t)).reduce((s, t) => s + t.price_eur, 0) + taxiAgencyNet
+  const taxiCosts   = activeTrips.reduce((s, t) => s + (t.price_eur - computeTaxiMarginEur(t, rateOn(data.eurMznRates, t.date, data.eurMznRate))), 0)
   const taxiMargin   = taxiRevGross - taxiCosts
 
   // we_pay_provider → the client pays us; provider_pays_us → the provider reverses their cut
@@ -799,7 +819,10 @@ export function computeSeasonTotals(data: SharedAccountingData): SeasonTotals {
   // the same convention as taxi, where the centre only books what it keeps.
   const agency = computeAgencyTotals(data)
 
-  const totalRevenue = accomRev + lessonsRev + rentalsRev + taxiMargin + eventsRev + activitiesRev + centerAccessRev + agency.net
+  // agency.net minus the transfers already counted in taxiMargin
+  const agencyRev = agency.net - taxiAgencyNet
+
+  const totalRevenue = accomRev + lessonsRev + rentalsRev + taxiMargin + eventsRev + activitiesRev + centerAccessRev + agencyRev
     + partnerHotelRev + extrasRev
 
   const billedNet = activeBookings.reduce(
@@ -852,10 +875,10 @@ export function computeSeasonTotals(data: SharedAccountingData): SeasonTotals {
     - activityCosts - totalExpenses
 
   return {
-    accomRev, lessonsRev, rentalsRev, taxiRevGross, taxiCosts, taxiMargin,
+    accomRev, lessonsRev, rentalsRev, taxiRevGross, taxiCosts, taxiMargin, taxiAgencyGross, taxiAgencyNet,
     activitiesRev, eventsRev, centerAccessRev, partnerHotelRev, extrasRev,
     agencyGross: agency.gross, agencyCommission: agency.commission,
-    agencyRev: agency.net, agencyOutstanding: agency.outstanding,
+    agencyRev, agencyOutstanding: agency.outstanding,
     totalRevenue,
     billedNet, totalPaid, unverifiedPaid, totalDue,
     instructorCosts, activityCosts, houseRentalCosts, bungalowCosts, externalStayCosts,

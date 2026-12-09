@@ -423,7 +423,9 @@ describe('buildCashFlowRows — partner agencies', () => {
     // in totalRevenue, so the billed column here has to land on the same figure.
     const data = withAgency({ paid_at: '2026-12-09' })
     const totals = sumCashFlowRows(buildCashFlowRows(data))
-    expect(totals.billed).toBe(computeSeasonTotals(data).agencyRev)
+    const t = computeSeasonTotals(data)
+    // agency transfers are counted in the taxi margin, not in agencyRev
+    expect(totals.billed).toBe(t.agencyRev + t.taxiAgencyNet)
   })
 
   it('splits two agencies with different commissions onto their own paid months', () => {

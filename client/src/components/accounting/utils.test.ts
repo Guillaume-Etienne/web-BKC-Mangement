@@ -1642,11 +1642,28 @@ describe('computeSeasonTotals with agency billing', () => {
       agencyBillingLines: [mkAgencyLine({ price: 220, unit_hours: null, agency_rate_item_id: 'ari2' })],
     })
     const t = computeSeasonTotals(data)
-    expect(t.taxiRevGross).toBe(0)      // the 120 € client fare is not charged
+    expect(t.taxiRevGross).toBe(176)    // the 120 € client fare is not charged: the agency line is, 220 − 20%
     expect(t.taxiCosts).toBe(96)        // the driver is paid either way
-    expect(t.taxiMargin).toBe(-96)      // the ride alone is a loss…
-    expect(t.agencyRev).toBe(176)       // …covered by the agency line, 220 − 20%
-    expect(t.totalRevenue).toBe(80)     // 176 − 96
+    expect(t.taxiMargin).toBe(80)       // the ride is judged with its own revenue (2026-12-09)…
+    expect(t.agencyRev).toBe(0)         // …so the Agencies line no longer carries it
+    expect(t.agencyGross).toBe(220)     // the invoice side is untouched
+    expect(t.agencyOutstanding).toBe(176)
+    expect(t.totalRevenue).toBe(80)     // 176 − 96, unchanged by the move
+  })
+
+  it('keeps a lesson on the Agencies line while its transfer moves to taxi', () => {
+    const data = mkData({
+      bookings: [mkBooking()],
+      taxiTrips: [mkTaxiTrip({ agency_billing_line_id: 'abl1' })],
+      agencies: [mkAgency()],
+      agencyBillingLines: [
+        mkAgencyLine({ price: 220, unit_hours: null, agency_rate_item_id: 'ari2' }),
+        mkAgencyLine({ id: 'abl2', price: 100 }),
+      ],
+    })
+    const t = computeSeasonTotals(data)
+    expect(t.taxiAgencyNet).toBe(176)
+    expect(t.agencyRev).toBe(80)        // the 100 € line, −20%
   })
 
   it('keeps every revenue line adding up to totalRevenue', () => {

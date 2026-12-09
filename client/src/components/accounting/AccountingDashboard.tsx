@@ -81,7 +81,7 @@ export default function AccountingDashboard({ data, onOpenBooking, onOpenPalmeir
   // counted as centre margin, instructor cost covering every lesson taught —
   // are documented on computeSeasonTotals rather than scattered here.
   const {
-    accomRev, lessonsRev, rentalsRev, taxiRevGross, taxiCosts, taxiMargin,
+    accomRev, lessonsRev, rentalsRev, taxiRevGross, taxiCosts, taxiMargin, taxiAgencyGross, taxiAgencyNet,
     activitiesRev, eventsRev, centerAccessRev, partnerHotelRev, extrasRev, agencyRev, agencyGross, agencyCommission, totalRevenue,
     billedNet, totalPaid, unverifiedPaid, totalDue,
     instructorCosts, activityCosts, houseRentalCosts, bungalowCosts, externalStayCosts, totalExpenses,
@@ -418,7 +418,7 @@ export default function AccountingDashboard({ data, onOpenBooking, onOpenPalmeir
                   )}
                   {c.key === 'Agencies' && (
                     <p className="text-xs text-indigo-500 dark:text-indigo-400">
-                      {i18n.accounting.dash_commission_detail[lang].replace('{gross}', fmt(agencyGross)).replace('{commission}', fmt(agencyCommission))}
+                      {i18n.accounting.dash_commission_detail[lang].replace('{gross}', fmt(agencyGross - taxiAgencyGross)).replace('{commission}', fmt(agencyCommission - (taxiAgencyGross - taxiAgencyNet)))}
                     </p>
                   )}
                 </div>
