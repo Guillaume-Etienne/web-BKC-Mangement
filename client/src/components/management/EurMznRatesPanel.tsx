@@ -8,6 +8,7 @@ import { fmtDate, todayISO } from '../../utils/dates'
 import type { EurMznRateRow } from '../../types/database'
 import { notifyError } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import FoldSection from '../common/FoldSection'
 
 interface Draft { id: string | null; valid_from: string; rate: string; note: string }
 
@@ -48,16 +49,13 @@ export default function EurMznRatesPanel({ onChanged }: { onChanged: () => void 
   const correcting = !!draft?.id && draft.id !== current?.id
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200">💱 EUR/MZN rate</h2>
-        {!draft && (
-          <button onClick={() => setDraft({ id: null, valid_from: todayISO(), rate: current ? String(current.rate) : '', note: '' })}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors text-sm">
-            + New rate
-          </button>
-        )}
-      </div>
+    <FoldSection title="💱 EUR/MZN rate" forceOpen={!!draft}
+      action={!draft ? (
+        <button onClick={() => setDraft({ id: null, valid_from: todayISO(), rate: current ? String(current.rate) : '', note: '' })}
+          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors text-sm">
+          + New rate
+        </button>
+      ) : undefined}>
       <div className="bg-white dark:bg-gray-900 rounded-lg shadow p-6 space-y-4">
         <p className="text-sm text-gray-600 dark:text-gray-400">
           A new rate applies from its date on: what came before keeps the rate it had.
@@ -121,6 +119,6 @@ export default function EurMznRatesPanel({ onChanged }: { onChanged: () => void 
           </ul>
         )}
       </div>
-    </div>
+    </FoldSection>
   )
 }

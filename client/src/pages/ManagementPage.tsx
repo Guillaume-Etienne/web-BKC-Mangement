@@ -23,6 +23,7 @@ import type { OptionsTab } from '../components/management/OptionsMenu'
 import UsagePanel from '../components/management/UsagePanel'
 import ClientErrorsPanel from '../components/management/ClientErrorsPanel'
 import Modal from '../components/common/Modal'
+import FoldSection from '../components/common/FoldSection'
 import { notifyError, notifyInfo } from '../lib/notify'
 import { askConfirm } from '../lib/confirm'
 
@@ -211,8 +212,9 @@ export default function ManagementPage() {
     label: '', type: 'forecast', expires_at: addDaysISO(todayISO(), 365), booking_number: '', driver_id: '', instructor_id: '',
   })
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [collapsedLinkTypes, setCollapsedLinkTypes] = useState<Set<string>>(new Set())
-  const toggleLinkType = (t: string) => setCollapsedLinkTypes(prev => {
+  // The groups that are unfolded — none on arrival (everything closed, gui 2026-12-09).
+  const [openLinkTypes, setOpenLinkTypes] = useState<Set<string>>(new Set())
+  const toggleLinkType = (t: string) => setOpenLinkTypes(prev => {
     const next = new Set(prev)
     if (next.has(t)) next.delete(t); else next.add(t)
     return next
@@ -230,8 +232,8 @@ export default function ManagementPage() {
     return b?.client ? `${b.client.first_name} ${b.client.last_name}` : null
   }
   const presentLinkTypes = (Object.keys(LINK_TYPE_LABELS) as SharedLinkType[]).filter(t => sharedLinks.some(l => l.type === t))
-  const allLinkTypesCollapsed = presentLinkTypes.length > 0 && presentLinkTypes.every(t => collapsedLinkTypes.has(t))
-  const toggleAllLinkTypes = () => setCollapsedLinkTypes(allLinkTypesCollapsed ? new Set() : new Set(presentLinkTypes))
+  const allLinkTypesCollapsed = presentLinkTypes.length > 0 && presentLinkTypes.every(t => !openLinkTypes.has(t))
+  const toggleAllLinkTypes = () => setOpenLinkTypes(allLinkTypesCollapsed ? new Set(presentLinkTypes) : new Set())
 
   useEffect(() => { setSharedLinks(sharedLinksData) }, [sharedLinksData])
 
@@ -598,14 +600,13 @@ export default function ManagementPage() {
             {(['lesson', 'rental', 'meal', 'center_access', 'activity'] as const).map((category) => {
               const categoryPrices = priceItems.filter(p => p.category === category)
               return (
-                <div key={category}>
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200">{priceCategoryLabels[category]}</h2>
+                <FoldSection key={category} title={priceCategoryLabels[category]} count={categoryPrices.length}
+                  alert={missingRates(category).length > 0 ? `⚠️ ${missingRates(category).length} rate${missingRates(category).length > 1 ? 's' : ''} missing` : undefined}
+                  action={
                     <button onClick={() => { setSelectedPriceCategory(category); openPriceForm() }}
                       className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors text-sm">
                       + Add
-                    </button>
-                  </div>
+                    </button>}>
                   {/* Decision gui 2026-11-06: the rule lives in deriveActivityCounts (own gear → center access), shown here so it isn't buried in code */}
                   {category === 'center_access' && (
                     <p className="-mt-2 mb-4 text-xs text-gray-500 dark:text-gray-400">
@@ -773,23 +774,20 @@ export default function ManagementPage() {
                       </div>
                     </details>
                   )}
-                </div>
+                </FoldSection>
               )
             })}
 
             <EurMznRatesPanel onChanged={refreshTaxiDefaults} />
 
             {/* Taxi Pricing Defaults */}
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-gray-800 dark:text-gray-200">🚕 Taxi Pricing Defaults</h2>
-                {taxiPricingDefaults && !taxiPricingEditing && (
-                  <button onClick={() => { setTaxiPricingForm({ ...taxiPricingDefaults }); setTaxiPricingEditing(true) }}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors text-sm">
-                    ✏️ Edit
-                  </button>
-                )}
-              </div>
+            <FoldSection title="🚕 Taxi Pricing Defaults" forceOpen={taxiPricingEditing}
+              action={taxiPricingDefaults && !taxiPricingEditing ? (
+                <button onClick={() => { setTaxiPricingForm({ ...taxiPricingDefaults }); setTaxiPricingEditing(true) }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors text-sm">
+                  ✏️ Edit
+                </button>
+              ) : undefined}>
               <div className="bg-white dark:bg-gray-900 rounded-lg shadow p-6">
                 {taxiDefaultsLoading ? (
                   <p className="text-sm text-gray-400 dark:text-gray-400">Loading…</p>
@@ -880,7 +878,7 @@ export default function ManagementPage() {
                   </div>
                 )}
               </div>
-            </div>
+            </FoldSection>
             </div>
             )}
           </div>
@@ -1003,7 +1001,7 @@ export default function ManagementPage() {
                   .filter(g => g.links.length > 0)
                   .map(({ type, links }) => {
                     const info = LINK_TYPE_LABELS[type]
-                    const isOpen = !collapsedLinkTypes.has(type)
+                    const isOpen = openLinkTypes.has(type)
                     return (
                       <div key={type} className="bg-white dark:bg-gray-900 rounded-lg shadow overflow-hidden">
                         <button onClick={() => toggleLinkType(type)}
