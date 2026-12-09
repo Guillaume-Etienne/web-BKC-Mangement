@@ -8,6 +8,7 @@ import {
   getInstructorRate, fmtEur,
 } from './utils'
 import { todayISO, fmtDate, fmtDateShort, addDaysISO } from '../../utils/dates'
+import { defaultInstructorId } from '../../utils/defaultInstructor'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import type { Lang } from '../../types/database'
@@ -482,7 +483,10 @@ function InstructorDetailPanel({ instructor, data, handlers }: DetailPanelProps)
 export default function InstructorPayroll({ data, handlers }: Props) {
   const { lang } = useLanguage()
   const { instructors } = data
-  const [activeId, setActiveId] = useState<string>(instructors[0]?.id ?? '')
+  // `|| default`: the accounting data can still be loading when this mounts,
+  // and an id picked then would stay empty for good.
+  const [pickedId, setActiveId] = useState<string>('')
+  const activeId = pickedId || defaultInstructorId(instructors)
 
   const rows = instructors.map(i => ({
     instructor: i,

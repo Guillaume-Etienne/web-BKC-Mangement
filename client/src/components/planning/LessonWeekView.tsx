@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { sortKitesBySize } from '../../utils/kiteSort'
+import { defaultInstructorId } from '../../utils/defaultInstructor'
 import type { Lesson, DayActivity, DaySlot, LessonType, LessonDiscipline, Booking, BookingParticipant, EquipmentRental, RentalSlot, Instructor, Client, Equipment, PriceItem, PriceTier, Agency, AgencyBillingLine, DiningEvent, DiningEventCost, ActivityBooking, Lang } from '../../types/database'
 import { useTable } from '../../hooks/useSupabase'
 import { eventDailyContribution } from '../../utils/diningEventCosts'
@@ -149,7 +150,7 @@ export default function LessonWeekView({
     const rentalSlot: RentalSlot = slot === 'morning' ? 'morning' : slot === 'afternoon' ? 'afternoon' : 'full_day'
     return {
     date, slot, kind,
-    type: 'private', discipline: 'kite', participant_ids: [firstParticipant], instructor_id: instructors[0]?.id ?? '',
+    type: 'private', discipline: 'kite', participant_ids: [firstParticipant], instructor_id: defaultInstructorId(instructors),
     start_time: SLOT_CONFIG[slot].defaultTime, duration_hours: 1, notes: '', kite_id: null, board_id: null, rider_gear: {},
     name: '', actNotes: '', act_bill: false, act_participant_ids: [], act_price_pp: '', act_cost: '',
     rental_participant_id: firstParticipant,

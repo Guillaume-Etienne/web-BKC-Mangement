@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sortKitesBySize } from '../../utils/kiteSort'
+import { defaultInstructorId } from '../../utils/defaultInstructor'
 import type {
   Lesson, LessonType, EquipmentRental, RentalSlot, Instructor, Equipment, Booking, BookingParticipant, Client,
   Agency, AgencyBillingLine, PriceItem, PriceTier, PlannedLesson, PlannedRental, RentalType, Lang,
@@ -1162,7 +1163,7 @@ function ForecastDay({
 
       {/* Actions + plan vs Daily */}
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => setModal({ lesson: null, instructorId: instructors[0]?.id ?? '', slot: 2 })}
+        <button onClick={() => setModal({ lesson: null, instructorId: defaultInstructorId(instructors), slot: 2 })}
           className={`${btn} bg-blue-600 hover:bg-blue-700 text-white`}>+ Lesson</button>
         <button onClick={copyPlan} disabled={dayPlan.length + dayPlanRent.length === 0}
           className={`${btn} bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 disabled:opacity-40`}>
@@ -1506,7 +1507,7 @@ function ForecastDay({
       </div>
 
       {/* Mobile: the grid is desktop-only, so adding goes through a button */}
-      {!compact && <button onClick={() => setModal({ lesson: null, instructorId: instructors[0]?.id ?? '', slot: 2 })}
+      {!compact && <button onClick={() => setModal({ lesson: null, instructorId: defaultInstructorId(instructors), slot: 2 })}
         className="md:hidden fixed bottom-4 right-4 z-30 px-4 py-3 rounded-full bg-blue-600 text-white font-semibold shadow-lg">+ Lesson</button>}
 
       {modal && (

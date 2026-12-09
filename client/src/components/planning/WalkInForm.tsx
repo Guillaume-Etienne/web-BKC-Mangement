@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { sortKitesBySize } from '../../utils/kiteSort'
+import { defaultInstructorId } from '../../utils/defaultInstructor'
 import type { Associate, Booking, BookingParticipant, Client, Equipment, Instructor, Lesson, LessonType, PaymentMethod, PriceItem, PriceTier, RentalSlot } from '../../types/database'
 import { rentalBillable } from '../../types/database'
 import { currentInstructorRate, resolveLessonRate } from '../accounting/utils'
@@ -70,7 +71,7 @@ export default function WalkInForm(props: WalkInFormProps) {
   // ── What ───────────────────────────────────────────────────────────────────
   const [what, setWhat] = useState<'lesson' | 'rental'>('lesson')
   const [type, setType] = useState<LessonType>('private')
-  const [instructorId, setInstructorId] = useState(instructors[0]?.id ?? '')
+  const [instructorId, setInstructorId] = useState(defaultInstructorId(instructors))
   const [startTime, setStartTime] = useState(defaultTime)
   const [duration, setDuration] = useState(1)
   const [kiteId, setKiteId] = useState<string | null>(null)
