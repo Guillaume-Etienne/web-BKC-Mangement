@@ -5,12 +5,15 @@ import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
-import type { Agency, Enquiry, Quote, QuoteLine, QuoteOption, QuoteStatus } from '../../types/database'
+import type {
+  Agency, Enquiry, Quote, QuoteLine, QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuoteStatus,
+} from '../../types/database'
 import {
-  QUOTE_SECTIONS, QUOTE_STATUS_STYLE, QTY_RULE_LABEL, agencyPricing, fmtEur, isQtyTyped, lineQty, optionTotals,
+  PRICE_LIST_CATEGORIES, QUOTE_SECTIONS, QUOTE_STATUS_STYLE, QTY_RULE_LABEL, agencyPricing, fmtEur, isQtyTyped, lineQty, optionTotals,
   sortLines, type CatalogEntry,
 } from '../../utils/quotes'
 import QuoteCatalogPicker from './QuoteCatalogPicker'
+import { fmtDate, toISODate } from '../../utils/dates'
 
 type WriteResult = PromiseLike<{ error: { message: string } | null }>
 
@@ -60,11 +63,13 @@ interface Props {
   enquiries: Enquiry[]
   /** Built for this quote's agency and party size. */
   catalog: CatalogEntry[]
+  /** The price list at the app's current rates, priced for this quote's agency. */
+  priceListFor: (categories: readonly QuotePriceListCategory[]) => QuotePriceListRow[]
   onBack: () => void
   refresh: () => void
 }
 
-export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, onBack, refresh }: Props) {
+export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, onBack, refresh }: Props) {
   const [picking, setPicking] = useState(false)
   // Quantities typed one after another on the same line, before the refresh of the
   // first lands, must not overwrite each other: the latest map is kept here.
@@ -100,8 +105,23 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
         : 'The lines keep their price; only the agency share changes.')
     }
   }
-  const changeStatus = (status: QuoteStatus) =>
-    updateQuote({ status, ...(status === 'sent' && !quote.sent_at ? { sent_at: new Date().toISOString() } : {}) })
+  // The price list follows the app while the quote is a draft and is frozen when it
+  // is sent: a quote already in the client's hands never changes under their eyes.
+  const listCategories = quote.price_list ?? []
+  const frozenList = quote.price_list_snapshot ?? null
+  const snapshotOf = (cats: readonly QuotePriceListCategory[]) => (cats.length ? priceListFor(cats) : null)
+  const changeStatus = (status: QuoteStatus) => updateQuote({
+    status,
+    ...(status === 'sent' && !quote.sent_at ? { sent_at: new Date().toISOString() } : {}),
+    ...(status === 'sent' ? { price_list_snapshot: snapshotOf(listCategories) } : {}),
+    ...(status === 'draft' ? { price_list_snapshot: null } : {}),
+  })
+  const toggleListCategory = (key: QuotePriceListCategory) => {
+    const next = listCategories.includes(key) ? listCategories.filter(c => c !== key) : [...listCategories, key]
+    // Frozen: the new list is taken at today's rates (said in the note under it).
+    updateQuote({ price_list: next, ...(frozenList ? { price_list_snapshot: snapshotOf(next) } : {}) })
+  }
+  const priceRows = frozenList ?? priceListFor(listCategories)
   const deleteQuote = async () => {
     if (!await askConfirm(`Delete quote Q-${quote.quote_number} “${quote.title}” and all its lines?`)) return
     if (await write(supabase.from('quotes').delete().eq('id', quote.id))) onBack()
@@ -387,6 +407,51 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
             )}
           </tfoot>
         </table>
+      </div>
+
+      {/* ── Price list: for information, outside the total ── */}
+      <div className="bg-white dark:bg-gray-900 rounded-lg shadow p-4 space-y-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h3 className="font-semibold text-gray-800 dark:text-gray-200">📋 Price list</h3>
+          <span className="text-xs text-gray-500 dark:text-gray-400">for information, not in the total</span>
+          <span className="ml-auto text-xs text-gray-500 dark:text-gray-400">
+            {frozenList
+              ? <>Frozen when sent{quote.sent_at ? ` (${fmtDate(toISODate(new Date(quote.sent_at)))})` : ''} ·{' '}
+                  <button onClick={() => updateQuote({ price_list_snapshot: snapshotOf(listCategories) })}
+                    className="text-blue-600 dark:text-blue-400 hover:underline">↻ update to current prices</button></>
+              : 'Follows the app’s current rates until the quote is sent'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-700 dark:text-gray-300">
+          {PRICE_LIST_CATEGORIES.map(c => (
+            <label key={c.key} className="inline-flex items-center gap-1.5 cursor-pointer">
+              <input type="checkbox" checked={listCategories.includes(c.key)} onChange={() => toggleListCategory(c.key)} />
+              {c.label}
+            </label>
+          ))}
+        </div>
+        {quote.agency_pricing === 'markup' && priceRows.length > 0 && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">Prices include {agencyLabel}'s {quote.agency_commission_pct} %, like the lines.</p>
+        )}
+        {priceRows.length > 0 && (
+          <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
+            {PRICE_LIST_CATEGORIES.filter(c => priceRows.some(r => r.category === c.key)).map(c => (
+              <div key={c.key}>
+                <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1">{c.label}</h4>
+                <ul className="text-sm divide-y divide-gray-100 dark:divide-gray-800">
+                  {priceRows.filter(r => r.category === c.key).map((r, i) => (
+                    <li key={i} className="flex justify-between gap-3 py-1">
+                      <span className="text-gray-800 dark:text-gray-200">{r.label}</span>
+                      <span className="tabular-nums whitespace-nowrap text-gray-900 dark:text-gray-100">
+                        {fmtEur(r.price)}{r.unit ? <span className="text-gray-400"> {r.unit}</span> : null}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {picking && (

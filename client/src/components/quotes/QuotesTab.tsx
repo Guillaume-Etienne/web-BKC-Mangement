@@ -12,9 +12,9 @@ import { usePartnerHotels } from '../../hooks/useActivities'
 import { notifyError } from '../../lib/notify'
 import { fmtDate, toISODate } from '../../utils/dates'
 import { FALLBACK_TAXI_PRICING } from '../../utils/taxiPricing'
-import { QUOTE_STATUS_STYLE, buildCatalog, fmtEur, optionTotals } from '../../utils/quotes'
+import { QUOTE_STATUS_STYLE, buildCatalog, buildPriceList, fmtEur, optionTotals } from '../../utils/quotes'
 import type {
-  Enquiry, PriceItem, Quote, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
+  Enquiry, PriceItem, Quote, QuotePriceListCategory, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
 } from '../../types/database'
 import QuoteEditor from './QuoteEditor'
 
@@ -70,6 +70,14 @@ export default function QuotesTab() {
     })
   })()
 
+  const priceListFor = (categories: readonly QuotePriceListCategory[]) => buildPriceList({
+    categories,
+    pricing: openPricing,
+    commissionPct: Number(open?.agency_commission_pct ?? 0),
+    priceItems, priceTiers,
+    agencyItems: agencyItems.filter(i => i.agency_id === openAgencyId),
+  })
+
   const openEnquiries = useMemo(() => enquiries
     .filter(e => e.status !== 'won' && e.status !== 'lost')
     .sort((a, b) => b.created_at.localeCompare(a.created_at)), [enquiries])
@@ -96,7 +104,7 @@ export default function QuotesTab() {
   if (open) {
     return (
       <QuoteEditor quote={open} options={optionsOf(open.id)} lines={linesOf(open.id)}
-        agencies={agencies} enquiries={enquiries} catalog={catalog}
+        agencies={agencies} enquiries={enquiries} catalog={catalog} priceListFor={priceListFor}
         onBack={() => setOpenId(null)} refresh={refresh} />
     )
   }

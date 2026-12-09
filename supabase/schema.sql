@@ -1709,7 +1709,11 @@ CREATE TABLE IF NOT EXISTS quotes (
                   CHECK (status IN ('draft', 'sent', 'accepted', 'declined')),
   sent_at       TIMESTAMPTZ,
   valid_until   DATE,
-  notes         TEXT                            -- internal
+  notes         TEXT,                           -- internal
+  -- Price list shown for information, outside the total (2026-12-09b): the
+  -- categories, and the rows frozen when sent (NULL = follows the app's rates).
+  price_list          TEXT[] NOT NULL DEFAULT '{}',
+  price_list_snapshot JSONB
 );
 
 -- One column of the spreadsheet: a scenario with its own party size and nights.

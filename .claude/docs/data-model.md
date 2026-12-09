@@ -482,6 +482,11 @@ Migration `2026-12-09_quotes.sql`, **admin only** (aucun GRANT anon, 42501 véri
 - `quotes` : `title`, `enquiry_id`, `client_id`, `agency_id` (NULL = direct), **`agency_pricing` +
   `agency_commission_pct` figés** au choix de l'agence, `status` draft/sent/accepted/declined
   (`sent_at` posé au 1er passage à sent), `arrival_date`, `valid_until`, `language`, `notes` (interne).
+  **Liste de prix** (migr. `2026-12-09b`, gui : « on met la liste de prix dans le devis, reliée à l'app ») :
+  `price_list` = catégories cochées (lessons/rental/center/food/activity), **hors total** ;
+  `price_list_snapshot` = lignes figées au passage à **sent** (NULL = suit les tarifs actuels ;
+  retour à draft = NULL ; « ↻ update to current prices »). Calcul `buildPriceList` : markup → majoré
+  comme les lignes ; own_grid → grille agence pour cours/location, nos tarifs pour le reste.
 - `quote_options` : une colonne = `label`, `party_size`, `nights`, `is_chosen` (★).
 - `quote_lines` : `section` (transfer/accommodation/lessons/rental/center/food/activity/extension/other),
   `unit_price` **EUR figé à l'ajout** (modifiable ; le modifier efface `price_original`),

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  buildCatalog, grossUp, lineQty, optionTotals, ruleQty, tierCovers, agencyPricing, sortLines,
+  buildCatalog, buildPriceList, grossUp, lineQty, optionTotals, ruleQty, tierCovers, agencyPricing, sortLines,
   type CatalogInput,
 } from './quotes'
 import type { QuoteLine, QuoteOption } from '../types/database'
@@ -165,5 +165,48 @@ describe('helpers', () => {
       { section: 'extension', sort_order: 0 }, { section: 'transfer', sort_order: 1 }, { section: 'transfer', sort_order: 0 },
     ] as const)
     expect(s.map(x => `${x.section}${x.sort_order}`)).toEqual(['transfer0', 'transfer1', 'extension0'])
+  })
+})
+
+describe('price list (gui, 2026-12-09: in the quote, outside the total)', () => {
+  const priceItems = [
+    { id: 'l1', category: 'lesson', name: 'Private', description: null, price: 60, unit: '€/hour', billable_type: 'lesson_private' },
+    { id: 'r1', category: 'rental', name: 'Full — full day', description: null, price: 80, unit: '€/day', billable_type: 'rental_full_day' },
+    { id: 'c1', category: 'center_access', name: 'Center access', description: null, price: 7, unit: '€/day per person', billable_type: 'center_access' },
+  ] as const
+  const priceTiers = [
+    { id: 't2', billable_type: 'lesson_private', min_hours: 10, price_per_hour: 52 },
+    { id: 't1', billable_type: 'lesson_private', min_hours: 4, price_per_hour: 55 },
+  ] as const
+  const agencyItems = [
+    { id: 'a2', agency_id: 'ff', category: 'lesson', label: 'Pack cours Privé 10h', unit_hours: 10, price: 600, is_active: true },
+    { id: 'a1', agency_id: 'ff', category: 'lesson', label: 'Pack cours Privé 2h', unit_hours: 2, price: 140, is_active: true },
+    { id: 'a3', agency_id: 'ff', category: 'lesson', label: 'Old pack', unit_hours: 4, price: 1, is_active: false },
+  ] as const
+  const base = { priceItems: [...priceItems], priceTiers: [...priceTiers], agencyItems: [...agencyItems] }
+
+  it('direct: only the chosen categories, tiers under their lesson, in order', () => {
+    const rows = buildPriceList({ ...base, categories: ['rental', 'lessons'], pricing: null, commissionPct: 0 })
+    expect(rows.map(r => `${r.label} ${r.price}`)).toEqual([
+      'Private 60', 'Private — from 4h 55', 'Private — from 10h 52', 'Full — full day 80',
+    ])
+    expect(rows[0].unit).toBe('/hour')
+  })
+
+  it('markup agency: every price grossed up like the lines', () => {
+    const rows = buildPriceList({ ...base, categories: ['lessons', 'center'], pricing: 'markup', commissionPct: 12 })
+    expect(rows.find(r => r.label === 'Private')!.price).toBe(68.18)
+    expect(rows.find(r => r.label === 'Center access')!.price).toBe(7.95)
+  })
+
+  it('own rate card: its active rows for a category it covers, our rates for the others', () => {
+    const rows = buildPriceList({ ...base, categories: ['lessons', 'center'], pricing: 'own_grid', commissionPct: 20 })
+    expect(rows.map(r => `${r.label} ${r.price}`)).toEqual([
+      'Pack cours Privé 2h 140', 'Pack cours Privé 10h 600', 'Center access 7',
+    ])
+  })
+
+  it('no category = no list', () => {
+    expect(buildPriceList({ ...base, categories: [], pricing: null, commissionPct: 0 })).toEqual([])
   })
 })

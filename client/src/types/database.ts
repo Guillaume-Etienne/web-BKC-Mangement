@@ -637,6 +637,20 @@ export interface Quote {
   sent_at: string | null
   valid_until: string | null
   notes: string | null
+  /** Categories of the price list shown for information, outside the total
+   *  (2026-12-09b). Optional: absent before that migration. */
+  price_list?: QuotePriceListCategory[]
+  /** The rows as they were when the quote was sent; null = follows the app's rates. */
+  price_list_snapshot?: QuotePriceListRow[] | null
+}
+
+export type QuotePriceListCategory = 'lessons' | 'rental' | 'center' | 'food' | 'activity'
+
+export interface QuotePriceListRow {
+  category: QuotePriceListCategory
+  label: string
+  unit: string | null
+  price: number          // EUR, agency share included when the quote adds one
 }
 
 export interface QuoteOption {

@@ -10,7 +10,8 @@
 // added, and the share it keeps is shown so the net is visible.
 import type {
   Accommodation, AgencyRateItem, PartnerHotel, PriceItem, PriceTier, QuoteLine,
-  QuoteOption, QuotePricing, QuoteQtyRule, QuoteSection, QuoteStatus, Room, RoomRate,
+  QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuotePricing, QuoteQtyRule,
+  QuoteSection, QuoteStatus, Room, RoomRate,
   TransferReferencePrice,
 } from '../types/database'
 
@@ -315,3 +316,60 @@ export function sortLines<T extends Pick<QuoteLine, 'section' | 'sort_order'>>(l
 
 export const fmtEur = (n: number) =>
   `${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })} €`
+
+// ── Price list (for information, outside the total) ─────────────────────────
+// gui (2026-12-09): the quote carries the price list — lessons, rental… — linked
+// to the app's rates while it is a draft, frozen when it is sent (snapshot).
+
+export const PRICE_LIST_CATEGORIES: { key: QuotePriceListCategory; label: string }[] = [
+  { key: 'lessons',  label: 'Lessons' },
+  { key: 'rental',   label: 'Rental' },
+  { key: 'center',   label: 'Center access' },
+  { key: 'food',     label: 'Food' },
+  { key: 'activity', label: 'Activities' },
+]
+
+const PRICE_LIST_OF: Record<string, QuotePriceListCategory> = {
+  lesson: 'lessons', rental: 'rental', center_access: 'center', meal: 'food', activity: 'activity',
+}
+const AGENCY_LIST_OF: Partial<Record<string, QuotePriceListCategory>> = { lesson: 'lessons', rental: 'rental' }
+
+export interface PriceListInput {
+  categories: readonly QuotePriceListCategory[]
+  pricing: QuotePricing | null
+  commissionPct: number
+  priceItems: readonly PriceItem[]
+  priceTiers: readonly PriceTier[]
+  agencyItems: readonly AgencyRateItem[]   // the quote's agency only
+}
+
+/** The rows the client reads, in the chosen categories' order. Markup agency: every
+ *  price grossed up like the lines. Own rate card: the card's rows for a category it
+ *  covers, our public rates (as they are) for the others. */
+export function buildPriceList(input: PriceListInput): QuotePriceListRow[] {
+  const pct = input.pricing === 'markup' ? Number(input.commissionPct) || 0 : 0
+  const price = (p: number) => grossUp(Number(p), pct)
+  const out: QuotePriceListRow[] = []
+  for (const { key } of PRICE_LIST_CATEGORIES) {
+    if (!input.categories.includes(key)) continue
+    const grid = input.pricing === 'own_grid'
+      ? input.agencyItems.filter(a => a.is_active && AGENCY_LIST_OF[a.category] === key)
+      : []
+    if (grid.length > 0) {
+      for (const a of [...grid].sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }))) {
+        out.push({ category: key, label: a.label, unit: null, price: Number(a.price) })
+      }
+      continue
+    }
+    for (const p of input.priceItems.filter(i => PRICE_LIST_OF[i.category] === key)) {
+      const unit = p.unit?.replace(/^€/, '') || null
+      out.push({ category: key, label: p.name, unit, price: price(p.price) })
+      if (key === 'lessons' && p.billable_type) {
+        for (const t of input.priceTiers.filter(x => x.billable_type === p.billable_type).sort((a, b) => a.min_hours - b.min_hours)) {
+          out.push({ category: key, label: `${p.name} — from ${Number(t.min_hours)}h`, unit: '/hour', price: price(t.price_per_hour) })
+        }
+      }
+    }
+  }
+  return out
+}
