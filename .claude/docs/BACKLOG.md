@@ -4,6 +4,12 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✅ Livré 2026-12-09 — Daily : « Paste day » (📋 dans l'en-tête de chaque jour) — **à pousser, jamais vu à l'écran**
+- 📋 ouvre une barre sous l'en-tête : date source (défaut = la veille, flèches ±1 jour), source **Daily** (le réel) ou **Forecast** (le plan), compteur « n lessons · n rentals », **Paste here**. Pas de modale (décision gui, à rajouter éventuellement) : le résultat + ce qui a été laissé de côté sont annoncés après coup (`notifyInfo`).
+- Règles dans `utils/pasteDay.ts` (pur, 16 tests) : ne reste que qui est sur place ce jour-là (séjour ou « in the country ») ; walk-ins ignorés ; pas de doublon (même moniteur + heure + participant / même créneau + participant + matériel) ; kite/planche déjà sortis au même moment → laissés vides (comptés dans le message) ; **prix client + paie moniteur re-figés aux barèmes du jour** (prix perso d'un cours perdu) ; location : prix convenu gardé, `list_price` re-figé, `client_note` et `agency_billing_line_id` jamais recopiés. Insertion par `onAddLesson` / `onAddRental` (trigger forfait agence inclus), une par une.
+- Forecast comme source : les lignes du plan restent intactes (pas de `exported_at`) — copier le plan du jour J sur J ≠ « Export day ».
+- Au passage (non corrigé) : le ⎘ d'un seul cours (`pasteLesson`) recopie la ligne entière, prix gelés et `agency_billing_line_id` compris.
+
 ## 📅 2026-12-08 — Date de relance sur les demandes (`follow_up_at`) — migration faite, UI à coder
 - Migration `2026-12-08_enquiries_follow_up_at.sql` **TEST + PROD ✅** (colonne date NULL, anon : 0 grant, curl anon 42501 lecture et écriture sur les deux bases).
 - Données PROD : 5 dates posées (tri validé gui 08/12) — 1 au 05/01/2027 (waiting), 4 au 01/06/2027 (lost, reports « saison prochaine »). Statuts inchangés.

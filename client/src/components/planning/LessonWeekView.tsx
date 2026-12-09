@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { sortKitesBySize } from '../../utils/kiteSort'
 import { defaultInstructorId } from '../../utils/defaultInstructor'
-import type { Lesson, DayActivity, DaySlot, LessonType, LessonDiscipline, Booking, BookingParticipant, EquipmentRental, RentalSlot, Instructor, Client, Equipment, PriceItem, PriceTier, Agency, AgencyBillingLine, DiningEvent, DiningEventCost, ActivityBooking, Lang } from '../../types/database'
+import type { Lesson, DayActivity, DaySlot, LessonType, LessonDiscipline, Booking, BookingParticipant, EquipmentRental, RentalSlot, Instructor, Client, Equipment, PriceItem, PriceTier, Agency, AgencyBillingLine, DiningEvent, DiningEventCost, ActivityBooking, PlannedLesson, PlannedRental, Lang } from '../../types/database'
+import { planPasteDay, type SourceLesson, type SourceRental } from '../../utils/pasteDay'
+import { notifyInfo } from '../../lib/notify'
 import { useTable } from '../../hooks/useSupabase'
 import { eventDailyContribution } from '../../utils/diningEventCosts'
 import { rentalBillable, lessonDiscipline } from '../../types/database'
 import { currentInstructorRate, resolveLessonRate, agencyMarker, getLessonClientRate } from '../accounting/utils'
-import { toISODate as dateToISO, localeTag, fmtDateShort } from '../../utils/dates'
+import { toISODate as dateToISO, localeTag, fmtDateShort, addDaysISO } from '../../utils/dates'
 import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import {
@@ -107,7 +109,8 @@ interface LessonWeekViewProps {
   priceTiers: PriceTier[]
   agencies: Agency[]
   agencyBillingLines: AgencyBillingLine[]
-  onAddLesson: (l: Omit<Lesson, 'id'>) => void
+  /** Resolves true once saved (PlanningView) — "Paste day" waits for it. */
+  onAddLesson: (l: Omit<Lesson, 'id'>) => void | Promise<boolean>
   onUpdateLesson: (l: Lesson) => void
   onDeleteLesson: (id: string) => void
   /** `bill`: "Bill to guests" ticked — adds it to each involved booking's bill */
@@ -115,7 +118,7 @@ interface LessonWeekViewProps {
   /** Card + its bills: `bill.request` null = no longer billed */
   onUpdateActivity: (a: DayActivity, bill: { request: BillActivityRequest | null; existing: ActivityBooking[] }) => void
   onDeleteActivity: (id: string) => void
-  onAddRental: (r: Omit<EquipmentRental, 'id'>) => void
+  onAddRental: (r: Omit<EquipmentRental, 'id'>) => void | Promise<boolean>
   onUpdateRental: (r: EquipmentRental) => void
   onDeleteRental: (id: string) => void
   /** Walk-in: creates (or reuses) the visit behind the scenes — see walkInSave.
@@ -143,6 +146,9 @@ export default function LessonWeekView({
   // their revenue net of the provider cost to the day's total, below.
   const { data: diningEvents } = useTable<DiningEvent>('dining_events')
   const { data: eventCosts } = useTable<DiningEventCost>('dining_event_costs')
+  // The Forecast plan, only read here as a source for "Paste day" (same cache key as ForecastView).
+  const { data: planLessons } = useTable<PlannedLesson>('planned_lessons', { order: 'date' })
+  const { data: planRentals } = useTable<PlannedRental>('planned_rentals', { order: 'date' })
 
   // ── Inline add form ────────────────────────────────────────────────────────
   const emptyForm = (date: string, slot: Slot, kind: 'lesson' | 'activity' | 'rental'): AddForm => {
@@ -182,6 +188,13 @@ export default function LessonWeekView({
 
   // ── Clipboard ─────────────────────────────────────────────────────────────
   const [clipboard, setClipboard] = useState<Lesson | null>(null)
+
+  // ── "Paste day": the strip opened under a day's header (the day's ISO date), the
+  // day to copy from, and whether that is the Daily or the Forecast plan of it.
+  const [pasteFor, setPasteFor] = useState<string | null>(null)
+  const [pasteFrom, setPasteFrom] = useState('')
+  const [pasteKind, setPasteKind] = useState<'daily' | 'plan'>('daily')
+  const [pasteBusy, setPasteBusy] = useState(false)
 
   // ── Mobile action sheet: kebab button → labeled actions (bigger targets than
   // 4 tiny adjacent icons, which invited mis-taps). Desktop keeps the hover icons.
@@ -500,6 +513,100 @@ export default function LessonWeekView({
     onAddLesson({ ...rest, date, start_time: SLOT_CONFIG[slot].defaultTime })
   }
 
+  // ── Paste a whole day ─────────────────────────────────────────────────────
+  // Source = another day's Daily (what happened) or Forecast plan. The rules (who is
+  // still there, no duplicate, gear already out, prices re-frozen) live in
+  // utils/pasteDay.ts; here we only read the source, call it and insert.
+  function participantName(id: string | null): string {
+    return bookingParticipants.find(p => p.id === id)?.first_name ?? '?'
+  }
+
+  function pasteSource(kind: 'daily' | 'plan', from: string): { lessons: SourceLesson[]; rentals: SourceRental[] } {
+    if (!from) return { lessons: [], rentals: [] }
+    if (kind === 'daily') {
+      return {
+        lessons: lessons.filter(l => l.date === from).map(l => ({
+          label: `${participantName(l.participant_ids[0] ?? null)} ${l.start_time.slice(0, 5)}`,
+          start_time: l.start_time, duration_hours: l.duration_hours, type: l.type, instructor_id: l.instructor_id,
+          participant_ids: l.participant_ids, notes: l.notes, kite_id: l.kite_id, board_id: l.board_id,
+          discipline: l.discipline, rider_gear: l.rider_gear,
+        })),
+        rentals: rentals.filter(r => r.date === from).map(r => ({
+          label: `${participantName(r.participant_id)} · ${rentalLabel(r.rental_type ?? null, 'staff')}`,
+          slot: r.slot, rental_type: r.rental_type ?? null, equipment_id: r.equipment_id,
+          board_equipment_id: r.board_equipment_id ?? null, participant_id: r.participant_id,
+          price: r.price, notes: r.notes,
+        })),
+      }
+    }
+    return {
+      lessons: planLessons.filter(p => p.date === from).map(p => ({
+        label: `${participantName(p.participant_ids[0] ?? null)} ${p.start_time.slice(0, 5)}`,
+        start_time: p.start_time, duration_hours: p.duration_hours, type: p.type, instructor_id: p.instructor_id,
+        participant_ids: p.participant_ids, notes: p.notes, kite_id: null, board_id: null,
+        walkIn: !!p.client_id && p.participant_ids.length === 0,
+      })),
+      rentals: planRentals.filter(p => p.date === from).map(p => ({
+        label: `${participantName(p.participant_id)} · ${rentalLabel(p.rental_type, 'staff')}`,
+        slot: p.slot, rental_type: p.rental_type, equipment_id: p.equipment_id, board_equipment_id: null,
+        participant_id: p.participant_id, price: null, notes: p.notes,
+        walkIn: !!p.client_id && !p.participant_id,
+      })),
+    }
+  }
+
+  function openPaste(iso: string) {
+    if (pasteFor === iso) { setPasteFor(null); return }
+    setPasteFor(iso)
+    setPasteFrom(addDaysISO(iso, -1))   // the usual case: copy yesterday
+  }
+
+  async function pasteDay(iso: string) {
+    if (pasteBusy || !pasteFrom) return
+    if (pasteFrom === iso && pasteKind === 'daily') { notifyInfo('This is the same day.'); return }
+    const src = pasteSource(pasteKind, pasteFrom)
+    if (src.lessons.length + src.rentals.length === 0) { notifyInfo('Nothing to paste from that day.'); return }
+    setPasteBusy(true)
+    try {
+      const plan = planPasteDay(src.lessons, src.rentals, {
+        date: iso,
+        presentIds: new Set(activeParticipantsForDate(iso, true).map(p => p.id)),
+        bookingOf: bookingForParticipant,
+        isWalkInBooking: isWalkIn,
+        existingLessons: lessons.filter(l => l.date === iso),
+        existingRentals: rentals.filter(r => r.date === iso),
+        lessonPrice: (type, ids, discipline, added) => resolveLessonRate(
+          { id: '', type, discipline, participant_ids: ids, price_per_hour: null },
+          priceItems,
+          { tiers: priceTiers, allLessons: [...lessons, ...added.map((a, i) => ({ ...a, id: `paste-${i}` }) as Lesson)], bookingParticipants },
+        ),
+        instructorPay,
+        rentalListPrice: (type, slot) => rentalPrice(type as RentalKind, slot),
+      })
+      // One after the other: a lesson's gear rows follow its own insert (FK order).
+      const failed: string[] = []
+      let done = 0
+      for (const l of plan.lessons) {
+        if ((await onAddLesson(l)) === false) failed.push('a lesson'); else done++
+      }
+      for (const r of plan.rentals) {
+        if ((await onAddRental(r)) === false) failed.push('a rental'); else done++
+      }
+      const lines = [
+        ...plan.skipped.map(s => `Not pasted — ${s}`),
+        ...(plan.gearDropped > 0 ? [`${plan.gearDropped} kite/board left unassigned: already out at that time`] : []),
+        ...(failed.length > 0 ? [`${failed.length} could not be saved (see the error)`] : []),
+      ]
+      if (lines.length > 0 || done === 0) {
+        notifyInfo(`${done} pasted from ${fmtDateShort(pasteFrom)}${pasteKind === 'plan' ? ' (Forecast)' : ''}.` +
+          (lines.length > 0 ? `\n\n• ${lines.join('\n• ')}` : ''))
+      }
+      if (failed.length === 0) setPasteFor(null)
+    } finally {
+      setPasteBusy(false)
+    }
+  }
+
   // ── Move handlers (lesson or rental → new date/slot) ──────────────────────
   function openMoveLesson(lesson: Lesson) {
     setMoveItem({ kind: 'lesson', item: lesson })
@@ -569,16 +676,72 @@ export default function LessonWeekView({
               } bg-white dark:bg-gray-900`}
             >
               {/* Card header */}
-              <div className={`px-3 py-2 rounded-t-lg border-b ${
+              <div className={`px-3 py-2 rounded-t-lg border-b flex items-start justify-between gap-2 ${
                 isToday ? 'bg-blue-600 text-white' : isWeekend ? 'bg-blue-50 dark:bg-blue-950/40' : 'bg-gray-50 dark:bg-gray-800'
               }`}>
-                <div className={`text-xs font-medium ${isToday ? 'text-blue-100 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400'}`}>
-                  {day.toLocaleDateString(localeTag(lang), { weekday: 'long' })}
+                <div>
+                  <div className={`text-xs font-medium ${isToday ? 'text-blue-100 dark:text-blue-300' : 'text-gray-500 dark:text-gray-400'}`}>
+                    {day.toLocaleDateString(localeTag(lang), { weekday: 'long' })}
+                  </div>
+                  <div className={`text-lg font-bold leading-tight ${isToday ? 'text-white' : 'text-gray-900 dark:text-gray-100'}`}>
+                    {day.toLocaleDateString(localeTag(lang), { day: 'numeric', month: 'short' })}
+                  </div>
                 </div>
-                <div className={`text-lg font-bold leading-tight ${isToday ? 'text-white' : 'text-gray-900 dark:text-gray-100'}`}>
-                  {day.toLocaleDateString(localeTag(lang), { day: 'numeric', month: 'short' })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => openPaste(iso)}
+                  title="Paste another day here (lessons + rentals)"
+                  className={`shrink-0 rounded px-1.5 py-1 text-sm leading-none ${
+                    pasteFor === iso
+                      ? (isToday ? 'bg-blue-800' : 'bg-gray-300 dark:bg-gray-600')
+                      : (isToday ? 'hover:bg-blue-500' : 'hover:bg-gray-200 dark:hover:bg-gray-700')
+                  }`}
+                >📋</button>
               </div>
+
+              {/* Paste day: pick the day to copy from, no confirmation screen (the
+                  result and whatever was left out are reported after). */}
+              {pasteFor === iso && (() => {
+                const src = pasteSource(pasteKind, pasteFrom)
+                const n = src.lessons.length + src.rentals.length
+                return (
+                  <div className="px-2 py-2 border-b border-amber-200 dark:border-amber-900 bg-amber-50/60 dark:bg-amber-950/30 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-gray-600 dark:text-gray-400">Copy from</span>
+                      <input
+                        type="date"
+                        value={pasteFrom}
+                        onChange={e => setPasteFrom(e.target.value)}
+                        className="border rounded px-1 py-0.5 bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 min-w-0"
+                      />
+                      <button type="button" title="Previous day"
+                        onClick={() => pasteFrom && setPasteFrom(addDaysISO(pasteFrom, -1))}
+                        className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700">←</button>
+                      <button type="button" title="Next day"
+                        onClick={() => pasteFrom && setPasteFrom(addDaysISO(pasteFrom, 1))}
+                        className="px-1.5 py-0.5 rounded bg-gray-200 dark:bg-gray-700">→</button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {([['daily', 'Daily'], ['plan', 'Forecast']] as const).map(([k, label]) => (
+                        <button key={k} type="button" onClick={() => setPasteKind(k)}
+                          className={`px-2 py-0.5 rounded border ${pasteKind === k
+                            ? 'bg-amber-500 border-amber-600 text-white font-semibold'
+                            : 'bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400'}`}
+                        >{label}</button>
+                      ))}
+                      <span className="text-gray-500 dark:text-gray-400">
+                        {src.lessons.length} lesson{src.lessons.length === 1 ? '' : 's'} · {src.rentals.length} rental{src.rentals.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button type="button" onClick={() => pasteDay(iso)} disabled={pasteBusy || n === 0}
+                        className="px-2.5 py-1 rounded bg-amber-500 text-white font-semibold disabled:opacity-40"
+                      >{pasteBusy ? 'Pasting…' : 'Paste here'}</button>
+                      <button type="button" onClick={() => setPasteFor(null)} className="text-gray-500 dark:text-gray-400">Cancel</button>
+                    </div>
+                  </div>
+                )
+              })()}
 
               {/* Slots */}
               <div className="flex-1 flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
