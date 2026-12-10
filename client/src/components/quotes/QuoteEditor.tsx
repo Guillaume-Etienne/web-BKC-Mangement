@@ -16,6 +16,7 @@ import QuoteCatalogPicker from './QuoteCatalogPicker'
 import { fmtDate, toISODate } from '../../utils/dates'
 import { canonicalJson, type QuoteDoc } from '../../utils/quoteDocument'
 import { quoteShareUrl } from './quoteActions'
+import { acceptedOption } from '../../utils/quoteToBooking'
 
 type WriteResult = PromiseLike<{ error: { message: string } | null }>
 
@@ -78,11 +79,16 @@ interface Props {
   shareLink: SharedLink | null
   /** Publishes the client page (creates the link the first time). */
   onPublish: (quote: Quote, priceRows: QuotePriceListRow[]) => Promise<{ token: string; first: boolean } | { error: string }>
+  /** Step 3: opens the booking wizard prefilled from the accepted option. Absent = no booking block. */
+  onBook?: (optionId: string) => void
+  /** The booking this quote became, when there is one (its number, to show). */
+  bookingNumber?: number | null
+  onOpenBooking?: (bookingId: string) => void
   onBack: () => void
   refresh: () => void
 }
 
-export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, accommodations, photos, onPdf, docFor, shareLink, onPublish, onBack, refresh }: Props) {
+export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, accommodations, photos, onPdf, docFor, shareLink, onPublish, onBook, bookingNumber, onOpenBooking, onBack, refresh }: Props) {
   const [publishing, setPublishing] = useState(false)
   const [copied, setCopied] = useState(false)
   const [picking, setPicking] = useState(false)
@@ -339,6 +345,35 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
             </>
           )}
         </div>
+        {onBook && (() => {
+          const accepted = acceptedOption(options)
+          const bookingId = quote.booking_id ?? null
+          return (
+            <div className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${bookingId ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300' : 'bg-gray-50 dark:bg-gray-800/50 text-gray-600 dark:text-gray-400'}`}>
+              <span className="font-medium">🏠 Booking</span>
+              {bookingId ? (
+                <>
+                  <span className="text-xs">made from this quote{bookingNumber ? ` — #${String(bookingNumber).padStart(3, '0')}` : ''}</span>
+                  {onOpenBooking && (
+                    <button onClick={() => onOpenBooking(bookingId)} className="ml-auto px-3 py-1.5 rounded bg-white dark:bg-gray-900 border text-sm">Open booking →</button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="text-xs">
+                    {accepted
+                      ? `client said yes to “${accepted.label}”? Client, dates, rooms and transfers go to the wizard at the quoted prices — lessons and rentals are entered day by day as usual.`
+                      : 'star (★) the option the client chose, then create the booking from it.'}
+                  </span>
+                  <button onClick={() => accepted && onBook(accepted.id)} disabled={!accepted}
+                    className="ml-auto px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium disabled:opacity-40">
+                    ✓ Accept → booking
+                  </button>
+                </>
+              )}
+            </div>
+          )
+        })()}
         <CommitInput multiline label="Internal notes" placeholder="Internal notes (never shown to the client)"
           value={quote.notes ?? ''} onCommit={v => updateQuote({ notes: v.trim() || null })}
           className={`${fieldCls} w-full`} />
@@ -519,8 +554,8 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
             </label>
           ))}
         </div>
-        {quote.agency_pricing === 'markup' && priceRows.length > 0 && (
-          <p className="text-xs text-gray-500 dark:text-gray-400">Prices include {agencyLabel}'s {quote.agency_commission_pct} %, like the lines.</p>
+        {quote.agency_pricing && priceRows.length > 0 && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">Public rates, paid directly to the center (no {agencyLabel} share).</p>
         )}
         {priceRows.length > 0 && (
           <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">

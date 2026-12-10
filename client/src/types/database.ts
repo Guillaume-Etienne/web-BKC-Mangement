@@ -655,6 +655,8 @@ export interface Quote {
    *  utils/quoteDocument.ts QuoteDoc. null = not published. */
   client_snapshot?: unknown
   client_snapshot_at?: string | null
+  /** The booking this quote became (2026-12-10d, step 3). */
+  booking_id?: string | null
 }
 
 export type QuoteLanguage = 'fr' | 'en' | 'es'

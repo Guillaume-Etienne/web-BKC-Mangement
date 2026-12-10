@@ -27,6 +27,8 @@ import { isTravelBy, travelToStore, type TravelBy } from '../utils/travelMode'
 import Modal from '../components/common/Modal'
 import { notifyError, notifyInfo } from '../lib/notify'
 import { askConfirm } from '../lib/confirm'
+import type { QuoteBookingStart } from '../utils/quoteToBooking'
+import { linkQuoteToBooking } from '../components/quotes/quoteActions'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -91,6 +93,8 @@ interface WizardData {
   taxi_arrival: boolean
   taxi_departure: boolean
   taxi_driver_id: string | null  // pre-assigned driver for auto-created trips
+  /** €/trip agreed in a quote (step 3, 2026-12-10); null = the usual tariff. */
+  taxi_price_eur: number | null
   luggage_count: number
   boardbag_count: number
   // Step 5 – KiteCenter — activity is per-traveler (see ParticipantData flags).
@@ -111,7 +115,7 @@ const EMPTY_WIZARD: WizardData = {
   participants: [], loaded_participant_ids: [], couples_count: 0, children_count: 0,
   arrival_time: '', departure_time: '',
   arrival_by: '', arrival_detail: '', departure_by: '', departure_detail: '', travel_columns: false,
-  taxi_arrival: false, taxi_departure: false, taxi_driver_id: null,
+  taxi_arrival: false, taxi_departure: false, taxi_driver_id: null, taxi_price_eur: null,
   luggage_count: 0, boardbag_count: 0,
   // Filled from Options → Pricing when the wizard opens: the rate used to be a 5
   // hardcoded here, which nobody could change without a developer.
@@ -439,7 +443,8 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
   const [step, setStep] = useState(1)
   const [maxReached, setMaxReached] = useState(isEditing ? 6 : 1)
   const [d, setD] = useState<WizardData>(initial)
-  const [creatingClient, setCreatingClient] = useState(false)
+  // Opened from a quote for someone not yet a client: the new-client form, filled.
+  const [creatingClient, setCreatingClient] = useState(() => !initial.client_id && !!initial.new_client_first_name)
   const [clientSearch, setClientSearch] = useState('')
   // Rooms step: one accordion per accommodation type. Opens the types that already
   // hold a selected room (edit), Houses otherwise.
@@ -1534,9 +1539,12 @@ function getFilters(lang: Lang): { key: FilterKey; label: string }[] {
 interface BookingsPageProps {
   initialEditBookingId?: string | null
   onEditOpened?: () => void
+  /** Quotes, step 3: open the wizard prefilled from an accepted quote. */
+  quoteBooking?: QuoteBookingStart | null
+  onQuoteBookingOpened?: () => void
 }
 
-export default function BookingsPage({ initialEditBookingId, onEditOpened }: BookingsPageProps = {}) {
+export default function BookingsPage({ initialEditBookingId, onEditOpened, quoteBooking, onQuoteBookingOpened }: BookingsPageProps = {}) {
   const { lang } = useLanguage()
   const FILTERS = getFilters(lang)
   const statusLabel = getStatusLabel(lang)
@@ -1585,7 +1593,10 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
   const [bookingParticipants, setBookingParticipants] = useState<BookingParticipant[]>([])
   useEffect(() => setBookingParticipants(participantsData), [participantsData])
 
-  const [wizard, setWizard] = useState<{ open: boolean; editing: Booking | null }>({ open: false, editing: null })
+  // The page is mounted on arrival, so a booking asked from a quote opens with it.
+  const [wizard, setWizard] = useState<{ open: boolean; editing: Booking | null; fromQuote?: QuoteBookingStart }>(
+    () => quoteBooking ? { open: true, editing: null, fromQuote: quoteBooking } : { open: false, editing: null })
+  useEffect(() => { if (quoteBooking) onQuoteBookingOpened?.() }, [quoteBooking, onQuoteBookingOpened])
 
   // The edit form is built from these tables, and saving it REPLACES the guests,
   // rooms, frozen prices and external stays with whatever the form holds. Opened
@@ -2009,6 +2020,8 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
         : { price_eur:          smallTaxi ? taxiPricing.default_price_eur   : 0,
             price_driver_mzn:   smallTaxi ? taxiPricing.default_driver_mzn  : 0,
             margin_manager_mzn: smallTaxi ? taxiPricing.default_manager_mzn : 0 }
+      // The client pays what the quote said (step 3); what we pay stays the tariff.
+      if (data.taxi_price_eur !== null) tariff.price_eur = data.taxi_price_eur
       const taxiBase = {
         booking_id:         bookingId,
         taxi_driver_id:     driver?.id ?? null,
@@ -2040,6 +2053,13 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
       refreshTaxiTrips()
     }
 
+    // 8. Born from a quote: the quote is accepted and points here, the enquiry is won.
+    if (isNew && wizard.fromQuote) {
+      const f = wizard.fromQuote
+      const linkErr = await linkQuoteToBooking({ quoteId: f.quoteId, optionId: f.optionId, enquiryId: f.enquiryId }, bookingId, clientId)
+      if (linkErr) problems.push(linkErr)
+    }
+
     refreshBookings()
     refreshBookingRooms()
     refreshExternalStays()
@@ -2063,6 +2083,26 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
     if (err) { notifyError('Delete error: ' + deleteErrorMessage(err)); return }
     refreshBookings()
     refreshBookingRooms()
+  }
+
+  /** The wizard as an accepted quote option fills it (utils/quoteToBooking.ts). */
+  function quoteToWizard(f: QuoteBookingStart): WizardData {
+    const p = f.plan
+    return {
+      ...EMPTY_WIZARD,
+      center_access_rate: centerAccessRate,
+      client_id: f.clientId ?? '',
+      new_client_first_name: f.clientId ? '' : f.newClient.first,
+      new_client_last_name: f.clientId ? '' : f.newClient.last,
+      new_client_email: f.clientId ? '' : f.newClient.email,
+      new_client_phone: f.clientId ? '' : f.newClient.phone,
+      agency_id: p.agencyId ?? '',
+      source_id: f.sourceId ?? '',
+      check_in: p.checkIn ?? '', check_out: p.checkOut ?? '',
+      room_ids: p.roomIds, room_prices: p.roomPrices, external_stays: p.externalStays,
+      status: 'provisional',
+      taxi_arrival: p.taxiArrival, taxi_departure: p.taxiDeparture, taxi_price_eur: p.taxiPriceEur,
+    }
   }
 
   function bookingToWizard(b: Booking): WizardData {
@@ -2116,7 +2156,7 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
       arrival_by: isTravelBy(b.arrival_by) ? b.arrival_by : '', arrival_detail: b.arrival_detail ?? '',
       departure_by: isTravelBy(b.departure_by) ? b.departure_by : '', departure_detail: b.departure_detail ?? '',
       travel_columns: 'arrival_by' in b,
-      taxi_arrival: b.taxi_arrival, taxi_departure: b.taxi_departure, taxi_driver_id: null,
+      taxi_arrival: b.taxi_arrival, taxi_departure: b.taxi_departure, taxi_driver_id: null, taxi_price_eur: null,
       luggage_count: b.luggage_count, boardbag_count: b.boardbag_count,
       center_access_rate: b.center_access_rate ?? centerAccessRate,
       amount_paid: recordedPaidFor(b.id), notes: b.notes ?? '',
@@ -2475,7 +2515,9 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
       )}
       {wizard.open && (!wizard.editing || editShown) && (
         <BookingWizard
-          initial={wizard.editing ? bookingToWizard(wizard.editing) : { ...EMPTY_WIZARD, center_access_rate: centerAccessRate }}
+          initial={wizard.editing ? bookingToWizard(wizard.editing)
+            : wizard.fromQuote ? quoteToWizard(wizard.fromQuote)
+            : { ...EMPTY_WIZARD, center_access_rate: centerAccessRate }}
           clients={clients}
           clientsLoading={clientsLoading}
           rooms={rooms}
@@ -2490,7 +2532,8 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened }: Boo
           taxiTrips={taxiTrips}
           editingBookingId={wizard.editing?.id ?? null}
           isEditing={!!wizard.editing}
-          originEnquiry={wizard.editing ? (enquiries.find(e => e.booking_id === wizard.editing!.id) ?? null) : null}
+          originEnquiry={wizard.editing ? (enquiries.find(e => e.booking_id === wizard.editing!.id) ?? null)
+            : wizard.fromQuote?.enquiryId ? (enquiries.find(e => e.id === wizard.fromQuote!.enquiryId) ?? null) : null}
           recordedPaid={recordedPaidFor(wizard.editing?.id)}
           lang={lang}
           onCancel={closeWizard}

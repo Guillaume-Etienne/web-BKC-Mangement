@@ -1718,7 +1718,9 @@ CREATE TABLE IF NOT EXISTS quotes (
   -- Client page (2026-12-10c): the client-safe copy served by quote_share()
   -- to the 'quote' link (utils/quoteDocument.ts QuoteDoc). NULL = not published.
   client_snapshot     JSONB,
-  client_snapshot_at  TIMESTAMPTZ
+  client_snapshot_at  TIMESTAMPTZ,
+  -- The booking this quote became (2026-12-10d, step 3).
+  booking_id          UUID REFERENCES bookings(id) ON DELETE SET NULL
 );
 -- Quote PDF (2026-12-10): "Your stay" per accommodation, agency personalisation,
 -- photos in the public bucket quote-photos (admins write). See migration.

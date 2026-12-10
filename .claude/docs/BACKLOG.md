@@ -13,7 +13,7 @@
 - Livré : Requests → 💶 Quotes (liste, création depuis une demande ou libre, éditeur en grille options × lignes, ★ option choisie, statut), choix « Quotes are priced with » dans Options → Agencies, panneau taux USD. `utils/quotes.ts` 22 tests.
 - **PDF client livré (10/12, `2026-12-10_quote_pdf` PROD ✅ / TEST ⏳)** sur le modèle du Word de gui : 📄 PDF dans l'éditeur, photos dans l'app (2 photos du Word téléversées en PROD), « Votre séjour » par logement, Adékua personnalisé (tagline + « Bien Adekuatement » posés en PROD). Vu en PROD sur Q-1 ✅. **Fait ensuite (10/12, PROD + TEST)** : textes « Votre séjour » FR/EN/ES de tous les logements, tirés de bilenekite.com (maisons, bungalows Palmeiras, San Martinho, Sunset) — **à relire par gui** ; **Sunset créé** comme San Martinho (externe, 4 places SU-1…4, une ligne libre au planning) ; locations renommées (« board » → « Board — half day », « full » → « Full gear — half day »…) ; Q-1 en français et reliée à ses logements ; PDF : « 10 nuits » / « 2 trajets », noms de l'app traduits FR/ES (`translateName`, un nom inconnu reste tel quel), liste triée par nom. Revu à l'écran sur Q-1 PROD ✅.
 - **Étape 2 livrée (10/12, à pousser)** : « 📤 Send to client » → page client `?share=quote_…` (même rendu que le PDF, mobile OK, aucune table ouverte : copie sûre via `quote_share()`), bandeau « ⚠ changed → ↻ Update », fiche demande : section Quotes + « 💶 New quote », demande → Their turn + note à l'envoi. Testé bout en bout sur TEST (Chrome + curl anon) ✅, données de test supprimées. **Relance** = celle des demandes (colonne silence remise à zéro à l'envoi) ; rien de plus pour l'instant.
-- **Étape 3** : « option acceptée → résa » (pré-remplir le wizard ; lignes agence pour F&F).
+- **Étape 3 livrée (10/12, à pousser)** : « ✓ Accept → booking » (wizard pré-rempli : client, dates, chambres + transferts au prix du devis) ET formulaire de la demande (complète la résa existante, ou la crée avec les chambres du devis accepté). Testé bout en bout sur TEST (3 chemins) ✅, données de test supprimées. Doc : `data-model.md` § quotes. **Reste** : lignes agence F&F (forfaits) non reprises → à faire à la main ; séquence `booking_number_seq` de TEST était en retard (36 vs 71, reliquat restauration) → recalée le 10/12.
 - Idées en réserve : marge par option (coût chauffeur, Palmeiras, TourMaputo) ; dupliquer un devis ; packs du site (« check pack website ») au catalogue si gui les veut.
 
 ## ✅ Livré 2026-12-09 — Daily : « Paste day » (📋 dans l'en-tête de chaque jour) — **à pousser, jamais vu à l'écran**
@@ -201,6 +201,8 @@ Décisions gui :
 - Plan : 1 util pur partagé (`utils/perPersonSplit.ts`) + tests sur cas réels (#056, résa agence, San Martinho, walk-in), puis les 2 écrans branchés dessus ; si Σ ≠ total, l'écran l'affiche au lieu de mentir.
 
 ## 🚨 Migrations SQL — registre
+
+✅ **`2026-12-10d_quote_booking.sql`** — TEST ✅ + PROD ✅ (10/12), curl anon 42501. Additive (`quotes.booking_id`).
 
 ✅ **`2026-12-10b_quote_share_enum.sql`** + **`2026-12-10c_quote_share.sql`** — TEST ✅ + PROD ✅ (10/12), curl anon OK. Additive (enum `quote`, `quotes.client_snapshot(_at)`, RPC `quote_share()`).
 

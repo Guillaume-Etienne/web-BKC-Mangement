@@ -8,8 +8,13 @@ import { useAgencies, useAgencyRateItems } from '../../hooks/useAgencies'
 import { usePriceTiers } from '../../hooks/usePriceTiers'
 import { useAccommodations, useRooms } from '../../hooks/useAccommodations'
 import { usePartnerHotels } from '../../hooks/useActivities'
-import { notifyError } from '../../lib/notify'
-import { fmtDate, toISODate } from '../../utils/dates'
+import { notifyError, notifyInfo } from '../../lib/notify'
+import { useBookingRooms, useBookings } from '../../hooks/useBookings'
+import { useClients } from '../../hooks/useClients'
+import { findExistingClient } from '../../utils/clientIdentity'
+import { splitName } from '../../utils/names'
+import { busyRoomIds, quoteBookingPlan, type QuoteBookingStart } from '../../utils/quoteToBooking'
+import { addDaysISO, fmtDate, toISODate } from '../../utils/dates'
 import { FALLBACK_TAXI_PRICING } from '../../utils/taxiPricing'
 import { QUOTE_STATUS_STYLE, buildCatalog, buildPriceList, fmtEur, optionTotals } from '../../utils/quotes'
 import type {
@@ -25,7 +30,12 @@ const fieldCls = 'px-2 py-1.5 border rounded text-sm bg-white dark:bg-gray-900 t
 
 /** `initialOpenId`: a quote to open straight away (from an enquiry's "New quote");
  *  the parent remounts this tab with a new key to open another one. */
-export default function QuotesTab({ initialOpenId = null }: { initialOpenId?: string | null }) {
+export default function QuotesTab({ initialOpenId = null, onStartBooking, onOpenBooking }: {
+  initialOpenId?: string | null
+  /** Step 3: App takes the prefill to the booking wizard. */
+  onStartBooking?: (start: QuoteBookingStart) => void
+  onOpenBooking?: (bookingId: string) => void
+}) {
   const quotesQ = useQuotes()
   const optionsQ = useQuoteOptions()
   const linesQ = useQuoteLines()
@@ -42,6 +52,9 @@ export default function QuotesTab({ initialOpenId = null }: { initialOpenId?: st
   const { data: partnerHotels } = usePartnerHotels()
   const { photos } = useQuotePhotos()
   const { data: sharedLinks, refresh: refreshLinks } = useTable<SharedLink>('shared_links')
+  const { data: bookings } = useBookings()
+  const { data: bookingRooms } = useBookingRooms()
+  const { data: clients } = useClients()
 
   const [openId, setOpenIdState] = useState<string | null>(initialOpenId)
   // The list and the editor are different screens: each starts at the top.
@@ -107,6 +120,32 @@ export default function QuotesTab({ initialOpenId = null }: { initialOpenId?: st
     accommodations, rooms, roomRates, priceRows,
   })
 
+  // Step 3: everything the wizard needs, decided here (gui 10/12: accommodation
+  // and transfers at the quoted prices; lessons/rentals stay day by day).
+  const startBooking = (q: Quote, optionId: string) => {
+    const option = optionsOf(q.id).find(o => o.id === optionId)
+    if (!option || !onStartBooking) return
+    const enquiry = enquiries.find(e => e.id === q.enquiry_id) ?? null
+    const checkOut = q.arrival_date ? addDaysISO(q.arrival_date, option.nights) : null
+    const plan = quoteBookingPlan({
+      quote: q, option, lines: linesOf(q.id), rooms, accommodations,
+      busyRoomIds: busyRoomIds(bookings, bookingRooms, q.arrival_date, checkOut),
+    })
+    const match = findExistingClient(clients, { linkedClientId: enquiry?.client_id ?? q.client_id, email: enquiry?.email ?? null })
+    const { first, last } = splitName(enquiry?.name ?? q.title)
+    const notes = [
+      !plan.checkIn && 'the quote has no arrival date — set the dates in the wizard',
+      plan.leftOut.length > 0 && `not placed automatically: ${plan.leftOut.join(', ')}`,
+    ].filter(Boolean)
+    if (notes.length) notifyInfo(`Booking from Q-${q.quote_number}: ${notes.join('; ')}.`)
+    onStartBooking({
+      quoteId: q.id, quoteNumber: q.quote_number, optionId, enquiryId: enquiry?.id ?? null, plan,
+      clientId: match?.client.id ?? null,
+      newClient: { first, last, email: enquiry?.email ?? '', phone: enquiry?.phone ?? '' },
+      sourceId: enquiry?.source_id ?? null,
+    })
+  }
+
   if (open) {
     return (
       <QuoteEditor quote={open} options={optionsOf(open.id)} lines={linesOf(open.id)}
@@ -115,6 +154,9 @@ export default function QuotesTab({ initialOpenId = null }: { initialOpenId?: st
         onPdf={priceRows => printQuote(docBase(open, priceRows), photos)}
         docFor={(q, priceRows) => buildQuoteDoc(withPhotos(docBase(q, priceRows), photos))}
         shareLink={quoteLinkOf(sharedLinks, open.id)}
+        onBook={onStartBooking ? optionId => startBooking(open, optionId) : undefined}
+        bookingNumber={bookings.find(b => b.id === open.booking_id)?.booking_number ?? null}
+        onOpenBooking={onOpenBooking}
         onPublish={async (q, priceRows) => {
           const r = await publishQuote({
             quote: q, priceRows,

@@ -1,5 +1,6 @@
 import './index.css'
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react'
+import type { QuoteBookingStart } from './utils/quoteToBooking'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import Navigation from './components/layout/Navigation'
@@ -130,6 +131,8 @@ function App() {
   // palette drops you on a list and the search has to be done twice.
   const [pendingClientId, setPendingClientId] = useState<string | null>(null)
   const [pendingEnquiryId, setPendingEnquiryId] = useState<string | null>(null)
+  // A booking to open prefilled from an accepted quote (Requests → Quotes, step 3).
+  const [pendingQuoteBooking, setPendingQuoteBooking] = useState<QuoteBookingStart | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   // undefined = still checking, null = not found / no token
   const [sharedLink, setSharedLink]   = useState<SharedLink | null | undefined>(
@@ -427,7 +430,8 @@ function App() {
               )}
               {currentPage === 'planning'   && <PlanningView onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
                 onOpenPalmeiras={bungalow => { setAccountingFocus({ tab: 'palmeiras', bungalow }); setCurrentPage('accounting') }} />}
-              {currentPage === 'bookings'   && <BookingsPage initialEditBookingId={pendingEditBookingId} onEditOpened={() => setPendingEditBookingId(null)} />}
+              {currentPage === 'bookings'   && <BookingsPage initialEditBookingId={pendingEditBookingId} onEditOpened={() => setPendingEditBookingId(null)}
+                quoteBooking={pendingQuoteBooking} onQuoteBookingOpened={() => setPendingQuoteBooking(null)} />}
               {currentPage === 'clients'    && <ClientsPage onNavigate={setCurrentPage} initialClientId={pendingClientId} onClientOpened={() => setPendingClientId(null)} />}
               {currentPage === 'management' && <ManagementPage />}
               {currentPage === 'equipment'  && <EquipmentPage />}
@@ -436,7 +440,9 @@ function App() {
               {currentPage === 'accounting' && <AccountingPage onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
                 focus={accountingFocus} onFocusUsed={() => setAccountingFocus(null)} />}
               {currentPage === 'activities' && <ActivitiesPage />}
-              {currentPage === 'requests'   && <RequestsPage initialEnquiryId={pendingEnquiryId} onEnquiryOpened={() => setPendingEnquiryId(null)} />}
+              {currentPage === 'requests'   && <RequestsPage initialEnquiryId={pendingEnquiryId} onEnquiryOpened={() => setPendingEnquiryId(null)}
+                onStartBooking={start => { setPendingQuoteBooking(start); setCurrentPage('bookings') }}
+                onOpenBooking={id => { setPendingEditBookingId(id); setCurrentPage('bookings') }} />}
             </Suspense>
           </RecoveryBoundary>
         </main>

@@ -85,3 +85,29 @@ export async function publishQuote(p: PublishInput): Promise<{ token: string; fi
   }
   return { token, first: !p.link }
 }
+
+/** The booking a quote became: the quote is accepted on that option and points
+ *  to it, the enquiry is won (as when a booking is made from its form).
+ *  Returns what failed, for the caller to say — the booking itself exists. */
+export async function linkQuoteToBooking(
+  q: { quoteId: string; optionId: string | null; enquiryId: string | null },
+  bookingId: string, clientId: string,
+): Promise<string | null> {
+  const problems: string[] = []
+  const { error } = await supabase.from('quotes')
+    .update({ booking_id: bookingId, client_id: clientId, status: 'accepted', updated_at: new Date().toISOString() })
+    .eq('id', q.quoteId)
+  if (error) problems.push(`the quote was not marked accepted (${error.message})`)
+  if (q.optionId) {
+    const { error: e1 } = await supabase.from('quote_options').update({ is_chosen: false }).eq('quote_id', q.quoteId).neq('id', q.optionId)
+    const { error: e2 } = await supabase.from('quote_options').update({ is_chosen: true }).eq('id', q.optionId)
+    if (e1 || e2) problems.push(`the chosen option was not starred (${(e1 ?? e2)!.message})`)
+  }
+  if (q.enquiryId) {
+    const { error: e3 } = await supabase.from('enquiries').update({
+      status: 'won', booking_id: bookingId, client_id: clientId, last_contact_at: new Date().toISOString(),
+    }).eq('id', q.enquiryId)
+    if (e3) problems.push(`the enquiry was not marked won (${e3.message})`)
+  }
+  return problems.length ? `Booking saved, but ${problems.join('; ')}.` : null
+}

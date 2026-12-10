@@ -496,6 +496,16 @@ Guillaume ») — F&F : rien (gui : « c'est eux qui font ça »).
   `price_list_snapshot` = lignes figées au passage à **sent** (NULL = suit les tarifs actuels ;
   retour à draft = NULL ; « ↻ update to current prices »). Calcul `buildPriceList` : markup → majoré
   comme les lignes ; own_grid → grille agence pour cours/location, nos tarifs pour le reste.
+  **→ Réservation** (étape 3, migr. `2026-12-10d` `quotes.booking_id`, gui 10/12 : « les deux » chemins,
+  logement + transferts au prix du devis ; cours/location restent saisis au jour le jour). Règles dans
+  `utils/quoteToBooking.ts` (pur, testé) : room_rate → chambre au prix du devis, `full_<acc>` → les 2 chambres
+  (prix ÷ 2), ligne reliée à un lieu externe → 1 place libre + séjour externe (vente = qté × prix, coût 0 à
+  saisir), lieu à 1 chambre → cette chambre ; transfert → taxis aller (+ retour si qté ≥ 2) au prix du devis
+  (coût chauffeur = tarif) ; le reste (grille F&F, ligne libre) est annoncé « not placed ». Option = la ★,
+  sinon la seule. (1) Éditeur « ✓ Accept → booking » → wizard pré-rempli (client lié/même email, sinon
+  nouveau) ; à l'enregistrement `linkQuoteToBooking` : devis accepted + booking_id, ★, demande won.
+  (2) Formulaire (SubmissionsPage) : demande qui a déjà une résa → « Apply to booking #N » (jamais une 2e) ;
+  sinon devis accepted sans résa → la création reprend chambres/prix/agence/prix taxi, dates du formulaire.
   **Page client** (étape 2, migr. `2026-12-10b` enum + `2026-12-10c`) : « 📤 Send to client » (éditeur)
   passe un draft en sent (liste de prix figée), écrit `client_snapshot` = `buildQuoteDoc()` (document sûr,
   même rendu que le PDF via `renderQuoteHtml`), crée le lien `shared_links` type `quote`

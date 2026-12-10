@@ -16,6 +16,11 @@ import { FALLBACK_TAXI_PRICING } from '../utils/taxiPricing'
 import { travelLabel, travelToStore } from '../utils/travelMode'
 import TravelBadge from '../components/common/TravelBadge'
 import { notifyInfo } from '../lib/notify'
+import { useBookingRooms } from '../hooks/useBookings'
+import { useAccommodations, useRooms } from '../hooks/useAccommodations'
+import { useQuoteLines, useQuoteOptions, useQuotes } from '../hooks/useQuotes'
+import { acceptedOption, busyRoomIds, quoteBookingPlan } from '../utils/quoteToBooking'
+import { linkQuoteToBooking } from '../components/quotes/quoteActions'
 
 // Admin review queue for public booking-form submissions.
 // English UI (admin chrome). Approving turns a submission into a real
@@ -92,7 +97,14 @@ function TravelRow({ label, by, detail }: { label: string; by?: string; detail?:
 interface DetailProps { s: FormSubmission; onDone: () => void; enquiries: Enquiry[]; bookings: Booking[]; clients: Client[]; taxiTrips: TaxiTrip[] }
 function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }: DetailProps) {
   const p = s.payload
-  const targetBooking = p.target_booking_id ? bookings.find(b => b.id === p.target_booking_id) : null
+  /** The enquiry this submission came from, when it rode a personalised link. */
+  const linkedEnquiry = p.enquiry_id ? enquiries.find(e => e.id === p.enquiry_id) : undefined
+  // The enquiry already became a booking — made from its accepted quote (step 3,
+  // 2026-12-10) or from an earlier form: this form completes THAT booking, it
+  // never makes a second one (gui: "les deux, sans doublon").
+  const enquiryBooking = !p.target_booking_id && linkedEnquiry?.booking_id
+    ? bookings.find(b => b.id === linkedEnquiry.booking_id) ?? null : null
+  const targetBooking = p.target_booking_id ? bookings.find(b => b.id === p.target_booking_id) : enquiryBooking
   // The Update Form link is forwardable: a travel companion can fill it with their own
   // email. Then the form is NOT the booker — it must not rename or re-contact the
   // booking's client, nor wipe the crew list (this wiped booking #21 on 2026-10-08).
@@ -103,8 +115,6 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
     () => findCandidateEnquiries({ email: p.email, name: p.reference_name }, enquiries),
     [p.email, p.reference_name, enquiries])
 
-  /** The enquiry this submission came from, when it rode a personalised link. */
-  const linkedEnquiry = p.enquiry_id ? enquiries.find(e => e.id === p.enquiry_id) : undefined
 
   /** Who this submission will be filed under — computed here rather than inside
    *  the click handler so the panel can *say* it before gui presses the button.
@@ -127,6 +137,30 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
   const centerAccessRate = getConfiguredRate(priceItems, 'center_access')
 
   const alreadyCreated = !!s.created_booking_id
+
+  // An accepted quote on the enquiry, not yet a booking: the booking made here
+  // takes its rooms, prices, agency and transfer price (step 3, "form first").
+  // The dates stay the form's — the guest's own, checked above.
+  const { data: quotes } = useQuotes()
+  const { data: quoteOptions } = useQuoteOptions()
+  const { data: quoteLines } = useQuoteLines()
+  const { data: rooms } = useRooms()
+  const { data: accommodations } = useAccommodations()
+  const { data: bookingRooms } = useBookingRooms()
+  const acceptedQuote = linkedEnquiry
+    ? quotes.find(q => q.enquiry_id === linkedEnquiry.id && q.status === 'accepted' && !q.booking_id) : undefined
+  const quoteOption = acceptedQuote ? acceptedOption(quoteOptions.filter(o => o.quote_id === acceptedQuote.id)) : null
+  const busyNow = busyRoomIds(bookings, bookingRooms, checkIn, checkOut)
+  const quotePlan = acceptedQuote && quoteOption ? quoteBookingPlan({
+    quote: acceptedQuote, option: quoteOption, lines: quoteLines.filter(l => l.quote_id === acceptedQuote.id),
+    rooms, accommodations, busyRoomIds: busyNow,
+  }) : null
+  // A room the quote named but someone else holds at the form's dates is left for gui.
+  const quoteRooms = quotePlan ? quotePlan.roomIds.filter(id => !busyNow.has(id)) : []
+  const roomLabel = (id: string) => {
+    const r = rooms.find(x => x.id === id)
+    return `${accommodations.find(a => a.id === r?.accommodation_id)?.name ?? '?'} ${r?.name ?? ''}`.trim()
+  }
   const datesValid = !!(checkIn && checkOut && checkOut > checkIn)
 
   /** gui says it is the same person. We only record the link — the enquiry is
@@ -206,6 +240,7 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
     const formTravelers = (p.travelers ?? []).filter(t => t.first_name.trim())
     const { data: booking, error: bErr } = await supabase.from('bookings').insert({
       client_id: clientId,
+      ...(quotePlan?.agencyId ? { agency_id: quotePlan.agencyId } : {}),
       check_in: checkIn,
       check_out: checkOut,
       ...activityCountColumns(formTravelers),
@@ -234,6 +269,22 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
       emergency_contact_email: p.emergency_contact_email || null,
     }).select('id').single()
     if (bErr || !booking) { setError('Booking: ' + (bErr?.message ?? 'unknown')); setBusy(false); return }
+
+    // 2b. From the accepted quote: rooms at the quoted prices, external stays.
+    //     Reported, not fatal: the booking exists, gui can set a room by hand.
+    if (quotePlan && quoteRooms.length > 0) {
+      const { error: rErr } = await supabase.from('booking_rooms')
+        .insert(quoteRooms.map(room_id => ({ booking_id: booking.id, room_id })))
+      const { error: pErr } = rErr ? { error: null } : await supabase.from('booking_room_prices')
+        .insert(quoteRooms.map(room_id => ({ booking_id: booking.id, room_id, price_per_night: quotePlan.roomPrices[room_id] ?? 0 })))
+      const ext = Object.entries(quotePlan.externalStays).map(([accommodation_id, a]) => ({
+        booking_id: booking.id, accommodation_id, check_in: checkIn, check_out: checkOut,
+        total_cost: a.cost, total_sell_price: a.sell, notes: null,
+      }))
+      const { error: xErr } = ext.length ? await supabase.from('external_accommodation_bookings').insert(ext) : { error: null }
+      const err = rErr ?? pErr ?? xErr
+      if (err) setError(`Booking created, but the rooms from quote Q-${acceptedQuote!.quote_number} were not all saved (${err.message}). Set them on the booking.`)
+    }
 
     // 3. Participants — keep the per-traveler activity flags (source of truth for the counters above)
     const travelers = formTravelers
@@ -272,7 +323,8 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
       nb_luggage:         p.luggage_count || 0,
       nb_boardbags:       p.boardbag_count || 0,
       notes:              null,
-      price_eur:          smallTaxi ? pricingDefaults.default_price_eur : 0,
+      // The quoted transfer price wins for the client (step 3); what we pay stays the tariff.
+      price_eur:          quotePlan?.taxiPriceEur ?? (smallTaxi ? pricingDefaults.default_price_eur : 0),
       price_driver_mzn:   smallTaxi ? pricingDefaults.default_driver_mzn : 0,
       margin_manager_mzn: smallTaxi ? pricingDefaults.default_manager_mzn : 0,
     }
@@ -331,6 +383,10 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
         last_contact_at: new Date().toISOString(),
       }).eq('id', enquiryId)
       if (eErr) setError(`Booking created, but the enquiry was not marked won: ${eErr.message}`)
+    }
+    if (acceptedQuote) {
+      const linkErr = await linkQuoteToBooking({ quoteId: acceptedQuote.id, optionId: quoteOption?.id ?? null, enquiryId: null }, booking.id, clientId)
+      if (linkErr) setError(linkErr)
     }
 
     setBusy(false)
@@ -504,6 +560,9 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
       .update({ status: 'approved', reviewed_at: new Date().toISOString(), created_booking_id: targetBooking.id })
       .eq('id', s.id)
     if (uErr) { setError('Submission update: ' + uErr.message); setBusy(false); return }
+    if (enquiryBooking && linkedEnquiry && !linkedEnquiry.form_submission_id) {
+      await supabase.from('enquiries').update({ form_submission_id: s.id }).eq('id', linkedEnquiry.id)
+    }
 
     setBusy(false)
     onDone()
@@ -651,11 +710,12 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
       )}
 
       {/* Update-form path: target_booking_id set, and it still resolves to a real booking */}
-      {s.status === 'pending' && p.target_booking_id && targetBooking && (
+      {s.status === 'pending' && targetBooking && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            Sent from an existing booking — applying updates <strong>#{String(targetBooking.booking_number).padStart(3, '0')}</strong> in
-            place (visa dates, transfer times, passport numbers, emergency contact). Room dates and price are never touched.
+            {enquiryBooking ? 'This enquiry already has booking' : 'Sent from an existing booking —'} <strong>#{String(targetBooking.booking_number).padStart(3, '0')}</strong>
+            {enquiryBooking ? ' (made from its quote, or an earlier form): applying completes it in' : ' — applying updates it in'} place
+            (visa dates, transfer times, passport numbers, emergency contact) instead of making a second booking. Room dates and price are never touched.
           </p>
           {/* Room dates are not touched here — so a disagreement with the
               transfers the guest just gave is said, to be fixed on the booking. */}
@@ -717,7 +777,7 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
         </div>
       )}
       {/* Bilene dates + actions — a fresh public submission, not tied to an existing booking */}
-      {s.status === 'pending' && !p.target_booking_id && (
+      {s.status === 'pending' && !p.target_booking_id && !enquiryBooking && (
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-4 space-y-3">
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Confirm the Bilene check-in / check-out before creating the booking — proposed from the transfer dates when there are some,
@@ -755,6 +815,16 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
               <>Creates a <strong className="text-gray-700 dark:text-gray-300">new client</strong> — no existing record matches this email.</>
             )}
           </p>
+          {acceptedQuote && quotePlan && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+              💶 From accepted quote Q-{acceptedQuote.quote_number}{quoteOption ? ` (“${quoteOption.label}”)` : ''}:{' '}
+              {quoteRooms.length ? quoteRooms.map(roomLabel).join(', ') : 'no room'} at the quoted prices
+              {quotePlan.agencyId ? ', its agency' : ''}
+              {quotePlan.taxiPriceEur !== null ? `, transfers at ${quotePlan.taxiPriceEur} €/trip` : ''}.
+              {quotePlan.roomIds.length > quoteRooms.length && ' ⚠ A room of the quote is taken at these dates — set it by hand.'}
+              {quotePlan.leftOut.length > 0 && ` Not placed: ${quotePlan.leftOut.join(', ')}.`}
+            </p>
+          )}
           {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
           {confirmAction === 'reject' ? (
             <div className="flex items-center gap-3 pt-1">

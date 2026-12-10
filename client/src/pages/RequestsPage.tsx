@@ -1,3 +1,4 @@
+import type { QuoteBookingStart } from '../utils/quoteToBooking'
 import { useEffect, useMemo, useState } from 'react'
 import { useTable } from '../hooks/useSupabase'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -27,9 +28,12 @@ interface Props {
   /** Set by the global search: open this enquiry straight away. */
   initialEnquiryId?: string | null
   onEnquiryOpened?: () => void
+  /** Quotes, step 3: open the booking wizard prefilled from a quote. */
+  onStartBooking?: (start: QuoteBookingStart) => void
+  onOpenBooking?: (bookingId: string) => void
 }
 
-export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Props) {
+export default function RequestsPage({ initialEnquiryId, onEnquiryOpened, onStartBooking, onOpenBooking }: Props) {
   const [tab, setTab] = useState<Tab>('enquiries')
   // A quote opened from an enquiry: the Quotes tab is remounted on it.
   const [quoteToOpen, setQuoteToOpen] = useState<string | null>(null)
@@ -86,7 +90,7 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Prop
           ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} onOpenQuote={openQuote} />
           : tab === 'forms'
             ? <SubmissionsPage />
-            : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab key={quoteToOpen ?? 'list'} initialOpenId={quoteToOpen} /></div>}
+            : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab key={quoteToOpen ?? 'list'} initialOpenId={quoteToOpen} onStartBooking={onStartBooking} onOpenBooking={onOpenBooking} /></div>}
       </div>
     </div>
   )
