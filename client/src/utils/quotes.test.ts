@@ -193,16 +193,17 @@ describe('price list (gui, 2026-12-09: in the quote, outside the total)', () => 
     expect(rows[0].unit).toBe('/hour')
   })
 
-  it('markup agency: every price grossed up like the lines', () => {
+  it('markup agency: still our public rates, no commission (paid directly to the center)', () => {
     const rows = buildPriceList({ ...base, categories: ['lessons', 'center'], pricing: 'markup', commissionPct: 12 })
-    expect(rows.find(r => r.label === 'Private')!.price).toBe(68.18)
-    expect(rows.find(r => r.label === 'Center access')!.price).toBe(7.95)
+    expect(rows.find(r => r.label === 'Private')!.price).toBe(60)
+    expect(rows.find(r => r.label === 'Private — from 4h')!.price).toBe(55)
+    expect(rows.find(r => r.label === 'Center access')!.price).toBe(7)
   })
 
-  it('own rate card: its active rows for a category it covers, our rates for the others', () => {
+  it('own rate card agency: still our public rates, not its packages', () => {
     const rows = buildPriceList({ ...base, categories: ['lessons', 'center'], pricing: 'own_grid', commissionPct: 20 })
     expect(rows.map(r => `${r.label} ${r.price}`)).toEqual([
-      'Pack cours Privé 2h 140', 'Pack cours Privé 10h 600', 'Center access 7',
+      'Private 60', 'Private — from 4h 55', 'Private — from 10h 52', 'Center access 7',
     ])
   })
 

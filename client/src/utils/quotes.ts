@@ -332,35 +332,28 @@ export const PRICE_LIST_CATEGORIES: { key: QuotePriceListCategory; label: string
 const PRICE_LIST_OF: Record<string, QuotePriceListCategory> = {
   lesson: 'lessons', rental: 'rental', center_access: 'center', meal: 'food', activity: 'activity',
 }
-const AGENCY_LIST_OF: Partial<Record<string, QuotePriceListCategory>> = { lesson: 'lessons', rental: 'rental' }
 
 export interface PriceListInput {
   categories: readonly QuotePriceListCategory[]
-  pricing: QuotePricing | null
-  commissionPct: number
   priceItems: readonly PriceItem[]
   priceTiers: readonly PriceTier[]
-  agencyItems: readonly AgencyRateItem[]   // the quote's agency only
+  /** @deprecated ignored since 2026-12-10 — the list is the center's public rates whatever the agency. */
+  pricing?: QuotePricing | null
+  /** @deprecated ignored (see `pricing`). */
+  commissionPct?: number
+  /** @deprecated ignored (see `pricing`). */
+  agencyItems?: readonly AgencyRateItem[]
 }
 
-/** The rows the client reads, in the chosen categories' order. Markup agency: every
- *  price grossed up like the lines. Own rate card: the card's rows for a category it
- *  covers, our public rates (as they are) for the others. */
+/** The rows the client reads, in the chosen categories' order. gui (2026-12-10): always
+ *  the center's PUBLIC rates, as they are — whatever the agency (no commission, no
+ *  rate card). What the client pays from this list, he pays the center directly; the
+ *  agency's share only concerns the lines of the quote, never this list. */
 export function buildPriceList(input: PriceListInput): QuotePriceListRow[] {
-  const pct = input.pricing === 'markup' ? Number(input.commissionPct) || 0 : 0
-  const price = (p: number) => grossUp(Number(p), pct)
+  const price = (p: number) => Number(p)
   const out: QuotePriceListRow[] = []
   for (const { key } of PRICE_LIST_CATEGORIES) {
     if (!input.categories.includes(key)) continue
-    const grid = input.pricing === 'own_grid'
-      ? input.agencyItems.filter(a => a.is_active && AGENCY_LIST_OF[a.category] === key)
-      : []
-    if (grid.length > 0) {
-      for (const a of [...grid].sort((x, y) => x.label.localeCompare(y.label, undefined, { numeric: true }))) {
-        out.push({ category: key, label: a.label, unit: null, price: Number(a.price) })
-      }
-      continue
-    }
     const items = input.priceItems.filter(i => PRICE_LIST_OF[i.category] === key)
       .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
     for (const p of items) {
