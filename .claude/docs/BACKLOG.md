@@ -11,6 +11,7 @@
 - Décisions gui (09/12) : agence qui prend X % du total → **brut = net / (1 − X %)** ; prix = **les tarifs actuels de l'app** (les Excel sont de vieux prix), figés à la ligne, modifiables ; Kruger = données de la base (corrigées le 23/11), modifiables ; **un taux USD modifiable**.
 - Migration `2026-12-09_quotes.sql` **TEST + PROD ✅** (curl anon 42501 sur les 3 tables, lecture et écriture, les deux bases). F&F passé `quote_pricing = own_grid` ; `usd_per_eur` = **1,15 posé par défaut → à vérifier par gui** (Options → Pricing → 💵 USD rate).
 - Livré : Requests → 💶 Quotes (liste, création depuis une demande ou libre, éditeur en grille options × lignes, ★ option choisie, statut), choix « Quotes are priced with » dans Options → Agencies, panneau taux USD. `utils/quotes.ts` 22 tests.
+- **PDF client livré (10/12, `2026-12-10_quote_pdf` PROD ✅ / TEST ⏳)** sur le modèle du Word de gui : 📄 PDF dans l'éditeur, photos dans l'app (2 photos du Word téléversées en PROD), « Votre séjour » par logement, Adékua personnalisé (tagline + « Bien Adekuatement » posés en PROD). Vu en PROD sur Q-1 ✅. **Reste à gui** : écrire les textes « Quote text » des logements (aucun pour l'instant → pas de section « Votre séjour ») ; relier la ligne San Martinho de Q-1 (sélecteur 📄 sous la ligne) ; créer « Sunset » comme logement s'il veut son texte ; renommer les locations en minuscules (« board », « full », « kite »…) lues telles quelles par le client ; libellés de lignes à écrire dans la langue du client.
 - **Étape 2** : page/lien client (FR/EN/ES, options côte à côte, prix majorés répartis dans les lignes, sans coût ni part agence) + bouton « New quote » depuis la fiche demande, demande → waiting à l'envoi, relance.
 - **Étape 3** : « option acceptée → résa » (pré-remplir le wizard ; lignes agence pour F&F).
 - Idées en réserve : marge par option (coût chauffeur, Palmeiras, TourMaputo) ; dupliquer un devis ; packs du site (« check pack website ») au catalogue si gui les veut.
@@ -200,6 +201,8 @@ Décisions gui :
 - Plan : 1 util pur partagé (`utils/perPersonSplit.ts`) + tests sur cas réels (#056, résa agence, San Martinho, walk-in), puis les 2 écrans branchés dessus ; si Σ ≠ total, l'écran l'affiche au lieu de mentir.
 
 ## 🚨 Migrations SQL — registre
+
+⏳ **`2026-12-10_quote_pdf.sql`** — **PROD ✅ (10/12) ; TEST ❌ pas passée** (la confirmation de l'outil Supabase a expiré 3 fois) → à repasser sur TEST. Sans elle, sur TEST : panneau 📷 Quote photos en erreur, choix de couverture / texte logement / champs agence refusés. Additive ; bucket public `quote-photos` (anon lit les photos par URL, ne liste pas).
 
 ✅ **`2026-12-04_instructor_students.sql`** (TEST ✅ + PROD ✅ 2026-12-04 par Claude, go gui ; fonction seule, aucune table ouverte ; curl anon : TEST lien moniteur temporaire → ses élèves, sans token / token bidon → [] ; PROD lien de Rémi → 15 lignes, sans token → []).
 

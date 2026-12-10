@@ -482,6 +482,15 @@ Migration `2026-12-09_quotes.sql`, **admin only** (aucun GRANT anon, 42501 véri
 - `quotes` : `title`, `enquiry_id`, `client_id`, `agency_id` (NULL = direct), **`agency_pricing` +
   `agency_commission_pct` figés** au choix de l'agence, `status` draft/sent/accepted/declined
   (`sent_at` posé au 1er passage à sent), `arrival_date`, `valid_until`, `language`, `notes` (interne).
+  **PDF client** (migr. `2026-12-10_quote_pdf`, bouton 📄 PDF de l'éditeur → `utils/quoteDocument.ts` pur + testé,
+  ouvert par `printQuote`) : photo de couverture (`quotes.cover_photo`, NULL = 1re du bucket public
+  **`quote-photos`**, Options → Pricing → 📷), une carte par option (total TTC, « le prix comprend » = lignes
+  qty > 0, **jamais** prix unitaire / part agence / notes), « Votre séjour » = `accommodations.quote_description`
+  {fr,en,es} (Options → Accommodations → 📄 Quote text) du logement de chaque ligne (room_rate, `full_<id>`,
+  ou ligne libre reliée à la main : `source_kind='accommodation'`), « ne comprend pas », liste de prix, signature.
+  Agence markup : `agencies.quote_tagline` (« Votre expert Adékua au Mozambique ») + `quote_signoff`
+  (« Bien Adekuatement,
+Guillaume ») — F&F : rien (gui : « c'est eux qui font ça »).
   **Liste de prix** (migr. `2026-12-09b`, gui : « on met la liste de prix dans le devis, reliée à l'app ») :
   `price_list` = catégories cochées (lessons/rental/center/food/activity), **hors total** ;
   `price_list_snapshot` = lignes figées au passage à **sent** (NULL = suit les tarifs actuels ;

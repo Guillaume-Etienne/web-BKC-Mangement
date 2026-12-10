@@ -23,9 +23,11 @@ interface AgencyFormData {
   notes: string | null
   is_active: boolean
   quote_pricing: QuotePricing
+  quote_tagline: string | null
+  quote_signoff: string | null
 }
 interface AgencyFormProps {
-  initial: { name: string; commission_percent: string; short_code: string; notes: string; is_active: boolean; quote_pricing: QuotePricing }
+  initial: { name: string; commission_percent: string; short_code: string; notes: string; is_active: boolean; quote_pricing: QuotePricing; quote_tagline: string; quote_signoff: string }
   title: string
   onSave: (data: AgencyFormData) => Promise<void>
   onClose: () => void
@@ -38,6 +40,8 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
   const [notes,      setNotes]      = useState(initial.notes)
   const [active,     setActive]     = useState(initial.is_active)
   const [quotePricing, setQuotePricing] = useState<QuotePricing>(initial.quote_pricing)
+  const [tagline,    setTagline]    = useState(initial.quote_tagline)
+  const [signoff,    setSignoff]    = useState(initial.quote_signoff)
   const [saving,     setSaving]     = useState(false)
 
   async function handleSubmit(e: React.FormEvent) {
@@ -52,6 +56,8 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
       notes: notes.trim() || null,
       is_active: active,
       quote_pricing: quotePricing,
+      quote_tagline: tagline.trim() || null,
+      quote_signoff: signoff.trim() || null,
     })
     setSaving(false)
   }
@@ -104,6 +110,17 @@ function AgencyForm({ initial, title, onSave, onClose }: AgencyFormProps) {
                 : 'The quote uses their rate card as they pay it; the share they keep is shown.'}
             </p>
           </div>
+          {quotePricing === 'markup' && (
+            <div className="space-y-2 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
+              <p className="text-sm font-medium text-gray-700 dark:text-gray-300">Quote PDF <span className="font-normal text-xs text-gray-400">optional, in the client's language</span></p>
+              <input value={tagline} onChange={e => setTagline(e.target.value)}
+                placeholder="Tagline under the title — e.g. Votre expert Adékua au Mozambique"
+                className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              <textarea value={signoff} onChange={e => setSignoff(e.target.value)} rows={2}
+                placeholder={'Sign-off, replaces ours — e.g.\nBien Adekuatement,\nGuillaume'}
+                className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Notes</label>
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={3}
@@ -514,7 +531,7 @@ export default function AgenciesTab() {
       {/* ── Modals ───────────────────────────────────────────────────────── */}
       {showForm && (
         <AgencyForm
-          initial={{ name: '', commission_percent: '', short_code: '', notes: '', is_active: true, quote_pricing: 'markup' }}
+          initial={{ name: '', commission_percent: '', short_code: '', notes: '', is_active: true, quote_pricing: 'markup', quote_tagline: '', quote_signoff: '' }}
           title={i18n.management.title_new_agency[lang]}
           onSave={handleCreate}
           onClose={() => setShowForm(false)}
@@ -529,6 +546,8 @@ export default function AgenciesTab() {
             notes: editing.notes ?? '',
             is_active: editing.is_active,
             quote_pricing: editing.quote_pricing ?? 'markup',
+            quote_tagline: editing.quote_tagline ?? '',
+            quote_signoff: editing.quote_signoff ?? '',
           }}
           title={`${i18n.common.btn_edit[lang]} ${editing.name}`}
           onSave={handleEdit}

@@ -1,3 +1,4 @@
+import AccommodationQuoteText from './AccommodationQuoteText'
 import { useState, useEffect } from 'react'
 import { whatBlocksDelete, deleteErrorMessage } from '../../utils/deleteGuard'
 import { supabase } from '../../lib/supabase'
@@ -768,6 +769,8 @@ export default function AccommodationsTab() {
                 />
               )}
             </div>
+
+            <AccommodationQuoteText key={selected.id} accommodation={selected} onSaved={() => refreshAccommodations()} />
 
             {/* Rental periods — houses only */}
             {selected.type === 'house' && (

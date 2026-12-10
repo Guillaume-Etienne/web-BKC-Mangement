@@ -17,6 +17,8 @@ import type {
   Enquiry, PriceItem, Quote, QuotePriceListCategory, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
 } from '../../types/database'
 import QuoteEditor from './QuoteEditor'
+import { useQuotePhotos } from '../../lib/quotePhotos'
+import { printQuote } from '../../utils/printQuote'
 
 const fieldCls = 'px-2 py-1.5 border rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200'
 
@@ -35,6 +37,7 @@ export default function QuotesTab() {
   const { data: taxiDefaults } = useTable<TaxiPricingDefaults>('taxi_pricing_defaults', { order: 'updated_at', ascending: false })
   const { data: referencePrices } = useTable<TransferReferencePrice>('transfer_reference_prices')
   const { data: partnerHotels } = usePartnerHotels()
+  const { photos } = useQuotePhotos()
 
   const [openId, setOpenIdState] = useState<string | null>(null)
   // The list and the editor are different screens: each starts at the top.
@@ -105,6 +108,12 @@ export default function QuotesTab() {
     return (
       <QuoteEditor quote={open} options={optionsOf(open.id)} lines={linesOf(open.id)}
         agencies={agencies} enquiries={enquiries} catalog={catalog} priceListFor={priceListFor}
+        accommodations={accommodations} photos={photos}
+        onPdf={priceRows => printQuote({
+          quote: open, options: optionsOf(open.id), lines: linesOf(open.id),
+          agency: agencies.find(a => a.id === open.agency_id) ?? null,
+          accommodations, rooms, roomRates, priceRows,
+        }, photos)}
         onBack={() => setOpenId(null)} refresh={refresh} />
     )
   }

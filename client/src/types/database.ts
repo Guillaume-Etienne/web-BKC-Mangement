@@ -42,6 +42,8 @@ export interface Accommodation {
    *  accommodation" instead of "handled by <place>". Optional for the same
    *  reason as hide_empty_rooms. */
   guest_arranged?: boolean
+  /** "Your stay" paragraph of the quote PDF, per language (2026-12-10). */
+  quote_description?: Partial<Record<QuoteLanguage, string>>
 }
 
 export interface Room {
@@ -183,6 +185,11 @@ export interface Agency {
   is_active: boolean
   /** How its quotes are priced (2026-12-09). Optional: absent before the migration. */
   quote_pricing?: QuotePricing
+  /** Quote PDF, under the title — "Votre expert Adékua au Mozambique" (2026-12-10). */
+  quote_tagline?: string | null
+  /** Quote PDF, replaces our closing lines — "Bien Adekuatement,
+Guillaume". */
+  quote_signoff?: string | null
 }
 
 export interface AgencyRateItem {
@@ -642,7 +649,11 @@ export interface Quote {
   price_list?: QuotePriceListCategory[]
   /** The rows as they were when the quote was sent; null = follows the app's rates. */
   price_list_snapshot?: QuotePriceListRow[] | null
+  /** Storage path in the quote-photos bucket; null = the first photo (2026-12-10). */
+  cover_photo?: string | null
 }
+
+export type QuoteLanguage = 'fr' | 'en' | 'es'
 
 export type QuotePriceListCategory = 'lessons' | 'rental' | 'center' | 'food' | 'activity'
 

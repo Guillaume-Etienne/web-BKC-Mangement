@@ -1713,8 +1713,14 @@ CREATE TABLE IF NOT EXISTS quotes (
   -- Price list shown for information, outside the total (2026-12-09b): the
   -- categories, and the rows frozen when sent (NULL = follows the app's rates).
   price_list          TEXT[] NOT NULL DEFAULT '{}',
-  price_list_snapshot JSONB
+  price_list_snapshot JSONB,
+  cover_photo         TEXT                -- quote-photos path; NULL = first (2026-12-10)
 );
+-- Quote PDF (2026-12-10): "Your stay" per accommodation, agency personalisation,
+-- photos in the public bucket quote-photos (admins write). See migration.
+ALTER TABLE accommodations ADD COLUMN IF NOT EXISTS quote_description JSONB NOT NULL DEFAULT '{}';
+ALTER TABLE agencies       ADD COLUMN IF NOT EXISTS quote_tagline TEXT;
+ALTER TABLE agencies       ADD COLUMN IF NOT EXISTS quote_signoff TEXT;
 
 -- One column of the spreadsheet: a scenario with its own party size and nights.
 CREATE TABLE IF NOT EXISTS quote_options (

@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
 import type {
-  Agency, Enquiry, Quote, QuoteLine, QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuoteStatus,
+  Accommodation, Agency, Enquiry, Quote, QuoteLine, QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuoteStatus,
 } from '../../types/database'
 import {
   PRICE_LIST_CATEGORIES, QUOTE_SECTIONS, QUOTE_STATUS_STYLE, QTY_RULE_LABEL, agencyPricing, fmtEur, isQtyTyped, lineQty, optionTotals,
@@ -65,11 +65,16 @@ interface Props {
   catalog: CatalogEntry[]
   /** The price list at the app's current rates, priced for this quote's agency. */
   priceListFor: (categories: readonly QuotePriceListCategory[]) => QuotePriceListRow[]
+  accommodations: Accommodation[]
+  /** Photo paths (bucket quote-photos), first = default cover. */
+  photos: string[]
+  /** Opens the client document, ready to save as PDF. */
+  onPdf: (priceRows: QuotePriceListRow[]) => void
   onBack: () => void
   refresh: () => void
 }
 
-export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, onBack, refresh }: Props) {
+export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, accommodations, photos, onPdf, onBack, refresh }: Props) {
   const [picking, setPicking] = useState(false)
   // Quantities typed one after another on the same line, before the refresh of the
   // first lands, must not overwrite each other: the latest map is kept here.
@@ -216,6 +221,8 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
             <option value="accepted">Accepted</option>
             <option value="declined">Declined</option>
           </select>
+          <button onClick={() => onPdf(priceRows)} title="The quote as the client receives it — print or save as PDF"
+            className="px-3 py-1.5 rounded bg-blue-600 text-white text-sm font-medium hover:bg-blue-700">📄 PDF</button>
           <button onClick={deleteQuote} aria-label="Delete quote" className="p-1 text-gray-400 hover:text-red-600">🗑️</button>
         </div>
         <div className="flex flex-wrap items-end gap-3 text-xs text-gray-600 dark:text-gray-400">
@@ -253,6 +260,16 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
               <option value="es">Español</option>
             </select>
           </label>
+          {photos.length > 0 && (
+            <label className="block">
+              <span className="block mb-1">Cover photo</span>
+              <select value={quote.cover_photo && photos.includes(quote.cover_photo) ? quote.cover_photo : ''}
+                onChange={e => updateQuote({ cover_photo: e.target.value || null })} className={`${fieldCls} max-w-[12rem]`}>
+                <option value="">Default ({photos[0]})</option>
+                {photos.slice(1).map(p => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+          )}
           <label className="block">
             <span className="block mb-1">Enquiry</span>
             <select value={quote.enquiry_id ?? ''} onChange={e => updateQuote({ enquiry_id: e.target.value || null })} className={`${fieldCls} max-w-[16rem]`}>
@@ -318,7 +335,7 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
                       <CommitInput label="Line label" value={l.label} className={`${cellInput} w-full text-gray-800 dark:text-gray-200`}
                         onCommit={v => v.trim() && updateLine(l.id, { label: v.trim() })} />
                       <div className="flex flex-wrap gap-x-2 px-1.5 text-[11px] text-gray-400">
-                        {!l.source_kind && (
+                        {(!l.source_kind || l.source_kind === 'accommodation') && (
                           <select value={l.section} aria-label="Section" className="bg-transparent text-[11px]"
                             onChange={e => {
                               const section = e.target.value as QuoteLine['section']
@@ -326,6 +343,19 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
                               updateLine(l.id, { section, markup_applies: section !== 'extension' })
                             }}>
                             {QUOTE_SECTIONS.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}
+                          </select>
+                        )}
+                        {l.section === 'accommodation' && (!l.source_kind || l.source_kind === 'accommodation') && (
+                          <select value={l.source_ref ?? ''} aria-label="Accommodation described in the PDF"
+                            title="Its “Your stay” text goes into the PDF"
+                            className={`bg-transparent text-[11px] ${l.source_ref ? '' : 'text-amber-600'}`}
+                            onChange={e => updateLine(l.id, e.target.value
+                              ? { source_kind: 'accommodation', source_ref: e.target.value }
+                              : { source_kind: null, source_ref: null })}>
+                            <option value="">no “Your stay” text</option>
+                            {accommodations.filter(a => a.is_active || a.id === l.source_ref).map(a => (
+                              <option key={a.id} value={a.id}>📄 {a.name}</option>
+                            ))}
                           </select>
                         )}
                         {l.qty_rule && <span>{QTY_RULE_LABEL[l.qty_rule]}</span>}
