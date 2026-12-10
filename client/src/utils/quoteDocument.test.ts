@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Accommodation, Agency, Quote, QuoteLine, QuoteOption } from '../types/database'
-import { buildQuoteHtml, descriptionIn, lineAccommodationId, priceRowLabel, unitText } from './quoteDocument'
+import { buildQuoteHtml, descriptionIn, lineAccommodationId, priceRowLabel, qtyText, translateName, unitText } from './quoteDocument'
 
 const quote = {
   id: 'q', quote_number: 7, created_at: '2026-12-10T08:00:00Z', updated_at: '', title: 'Client X',
@@ -41,8 +41,8 @@ describe('quote document (PDF, gui 2026-12-10)', () => {
 
   it('a card lists only what its option has', () => {
     const cardA = html.slice(html.indexOf('<h3>San Martinho</h3>'), html.indexOf('<h3>Sunset</h3>'))
-    expect(cardA).toContain('San Martinho room')
-    expect(cardA).not.toContain('Sunset room')
+    expect(cardA).toContain('San Martinho chambre')
+    expect(cardA).not.toContain('Sunset chambre')
     expect(cardA).toContain('du 8 janvier 2027 au 18 janvier 2027')
   })
 
@@ -62,7 +62,7 @@ describe('quote document (PDF, gui 2026-12-10)', () => {
     const withList = buildQuoteHtml({ ...base, priceRows: [
       { category: 'lessons', label: 'Private — from 4h', unit: '/hour', price: 62.5 },
     ] })
-    expect(withList).toContain('Private — dès 4 h')
+    expect(withList).toContain('Cours privé — dès 4 h')
     expect(withList).toContain('/ heure')
     expect(withList).toContain('Les cours et la location de matériel')
   })
@@ -83,9 +83,27 @@ describe('quote document helpers', () => {
     expect(descriptionIn({ quote_description: {} }, 'fr')).toBeNull()
   })
 
+  it('quantities read as counts when the unit allows', () => {
+    expect(qtyText(10, '/ night', 'fr')).toBe('10 nuits')
+    expect(qtyText(1, '/ trip', 'en')).toBe('1 trip')
+    expect(qtyText(20, '€/day per person', 'fr')).toBe('× 20')
+    expect(qtyText(1, null, 'fr')).toBe('')
+  })
+
   it('units and tier labels', () => {
     expect(unitText('€/day per person', 'es')).toBe('/ día por persona')
     expect(unitText('/ trip', 'en')).toBe('/ trip')
-    expect(priceRowLabel('Group — from 10h', 'es')).toBe('Group — desde 10 h')
+    expect(priceRowLabel('Group — from 10h', 'es')).toBe('Clase grupal — desde 10 h')
+  })
+})
+
+describe('names in the client language', () => {
+  it('translates the known names, leaves the rest', () => {
+    expect(translateName('Wing lesson — group (per student)', 'fr')).toBe('Cours de wing — collectif (par élève)')
+    expect(translateName('Full gear — half day', 'es')).toBe('Equipo completo — medio día')
+    expect(translateName('Foilboard — full day', 'fr')).toBe('Planche de foil — journée')
+    expect(translateName('San Martinho — chambre pour 2', 'fr')).toBe('San Martinho — chambre pour 2')
+    expect(translateName('Private', 'en')).toBe('Private')
+    expect(priceRowLabel('Private — from 4h', 'fr')).toBe('Cours privé — dès 4 h')
   })
 })

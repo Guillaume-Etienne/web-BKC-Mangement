@@ -95,9 +95,54 @@ export function unitText(unit: string | null, lang: QuoteLanguage): string {
   return `/ ${T[lang][key] ?? key}`
 }
 
-/** "Private — from 4h" (built by buildPriceList) → "Private — dès 4 h". */
+const COUNT_WORDS: Record<QuoteLanguage, Record<string, [string, string]>> = {
+  fr: { night: ['nuit', 'nuits'], trip: ['trajet', 'trajets'], day: ['jour', 'jours'], hour: ['heure', 'heures'], session: ['session', 'sessions'], person: ['personne', 'personnes'] },
+  en: { night: ['night', 'nights'], trip: ['trip', 'trips'], day: ['day', 'days'], hour: ['hour', 'hours'], session: ['session', 'sessions'], person: ['person', 'people'] },
+  es: { night: ['noche', 'noches'], trip: ['trayecto', 'trayectos'], day: ['día', 'días'], hour: ['hora', 'horas'], session: ['sesión', 'sesiones'], person: ['persona', 'personas'] },
+}
+
+/** A line's quantity as the client reads it: "10 nuits", "2 trajets"; "× 4" when
+ *  the unit is not a plain count (or there is none). Empty for 1 without unit. */
+export function qtyText(qty: number, unit: string | null, lang: QuoteLanguage): string {
+  const key = (unit ?? '').replace(/^€/, '').replace(/^\s*\/\s*/, '').trim()
+  const words = COUNT_WORDS[lang][key]
+  if (words) return `${qty} ${qty === 1 ? words[0] : words[1]}`
+  return qty === 1 ? '' : `× ${qty}`
+}
+
+// The app's names (price items, catalogue lines) are in English. In a French or
+// Spanish quote the known ones are translated, longest first, whole words only;
+// anything else — a name gui changed, a line he typed — is left as it is.
+const PHRASES: Record<Exclude<QuoteLanguage, 'en'>, [string, string][]> = {
+  fr: [
+    ['group (per student)', 'collectif (par élève)'], ['Wing lesson', 'Cours de wing'], ['Wing discovery', 'Découverte wing'],
+    ['Full gear', 'Équipement complet'], ['Center access', 'Accès au centre'], ['BBQ evening', 'Soirée barbecue'],
+    ['Boat trip', 'Sortie en bateau'], ['whole house', 'maison entière'], ['full day', 'journée'], ['half day', 'demi-journée'],
+    ['Foilboard', 'Planche de foil'], ['Surfboard', 'Planche de surf'], ['Transfer', 'Transfert'],
+    ['Private', 'Cours privé'], ['private', 'privé'], ['Group', 'Cours collectif'], ['Board', 'Planche'], ['room', 'chambre'],
+  ],
+  es: [
+    ['group (per student)', 'grupal (por alumno)'], ['Wing lesson', 'Clase de wing'], ['Wing discovery', 'Descubrimiento wing'],
+    ['Full gear', 'Equipo completo'], ['Center access', 'Acceso al centro'], ['BBQ evening', 'Noche de barbacoa'],
+    ['Boat trip', 'Paseo en barco'], ['whole house', 'casa entera'], ['full day', 'día completo'], ['half day', 'medio día'],
+    ['Foilboard', 'Tabla de foil'], ['Surfboard', 'Tabla de surf'], ['Supervision', 'Supervisión'], ['Transfer', 'Traslado'],
+    ['Private', 'Clase privada'], ['private', 'privada'], ['Group', 'Clase grupal'], ['Board', 'Tabla'], ['room', 'habitación'],
+  ],
+}
+const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function translateName(label: string, lang: QuoteLanguage): string {
+  if (lang === 'en') return label
+  let out = label
+  for (const [en, tr] of PHRASES[lang]) {
+    out = out.replace(new RegExp(`(?<![\\p{L}])${reEscape(en)}(?![\\p{L}])`, 'gu'), tr)
+  }
+  return out
+}
+
+/** "Private — from 4h" (built by buildPriceList) → "Cours privé — dès 4 h". */
 export function priceRowLabel(label: string, lang: QuoteLanguage): string {
-  return label.replace(/— from (\d+(?:\.\d+)?)h$/, (_, h) => `— ${T[lang].fromHours} ${h} h`)
+  return translateName(label, lang).replace(/— from (\d+(?:\.\d+)?)h$/, (_, h) => `— ${T[lang].fromHours} ${h} h`)
 }
 
 /** Which accommodation a quote line is about: a line taken from the rates
@@ -151,8 +196,8 @@ export function buildQuoteHtml(input: QuoteDocInput): string {
   const cards = opts.map(o => {
     const tot = optionTotals(lines, o, ctx)
     const included = lines.filter(l => lineQty(l, o) > 0).map(l => {
-      const q = lineQty(l, o)
-      return `<li>${esc(l.label)}${q !== 1 ? ` <span class="qty">× ${q}</span>` : ''}</li>`
+      const q = qtyText(lineQty(l, o), l.unit, lang)
+      return `<li>${esc(translateName(l.label, lang))}${q ?` <span class="qty">· ${q}</span>` : ''}</li>`
     }).join('')
     const dates = quote.arrival_date
       ? `<p class="dates">${t.from} ${fmtLongDate(quote.arrival_date, lang)} ${t.to} ${fmtLongDate(addDays(quote.arrival_date, o.nights), lang)}</p>`

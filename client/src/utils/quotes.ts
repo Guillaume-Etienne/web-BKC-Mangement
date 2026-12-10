@@ -361,7 +361,9 @@ export function buildPriceList(input: PriceListInput): QuotePriceListRow[] {
       }
       continue
     }
-    for (const p of input.priceItems.filter(i => PRICE_LIST_OF[i.category] === key)) {
+    const items = input.priceItems.filter(i => PRICE_LIST_OF[i.category] === key)
+      .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    for (const p of items) {
       const unit = p.unit?.replace(/^€/, '') || null
       out.push({ category: key, label: p.name, unit, price: price(p.price) })
       if (key === 'lessons' && p.billable_type) {
