@@ -31,6 +31,9 @@ interface Props {
 
 export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Props) {
   const [tab, setTab] = useState<Tab>('enquiries')
+  // A quote opened from an enquiry: the Quotes tab is remounted on it.
+  const [quoteToOpen, setQuoteToOpen] = useState<string | null>(null)
+  const openQuote = (id: string) => { setQuoteToOpen(id); setTab('quotes'); window.scrollTo({ top: 0 }) }
   useTrackTab('requests', tab)
   const { lang } = useLanguage()
 
@@ -59,7 +62,7 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Prop
       <div className="max-w-7xl mx-auto px-4 pt-4">
         <div className="sticky top-16 z-40 bg-gray-50 dark:bg-gray-950 flex gap-1 md:gap-2 overflow-x-auto border-b border-gray-200 dark:border-gray-800">
           {tabs.map(t => (
-            <button key={t.key} onClick={() => setTab(t.key)}
+            <button key={t.key} onClick={() => { setTab(t.key); if (t.key === 'quotes') setQuoteToOpen(null) }}
               className={`relative shrink-0 px-3 py-2 md:px-4 text-sm md:text-base font-medium transition-colors ${
                 tab === t.key
                   ? 'border-b-2 border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400'
@@ -80,10 +83,10 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened }: Prop
           decided against. */}
       <div className="-mt-4">
         {tab === 'enquiries'
-          ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} />
+          ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} onOpenQuote={openQuote} />
           : tab === 'forms'
             ? <SubmissionsPage />
-            : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab /></div>}
+            : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab key={quoteToOpen ?? 'list'} initialOpenId={quoteToOpen} /></div>}
       </div>
     </div>
   )

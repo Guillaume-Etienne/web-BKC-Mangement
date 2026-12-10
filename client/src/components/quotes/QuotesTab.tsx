@@ -2,7 +2,6 @@
 // time in the spreadsheet-like editor. The client-facing page is step 2; turning
 // an accepted option into a booking is step 3 (BACKLOG § Quotes).
 import { useMemo, useState } from 'react'
-import { supabase } from '../../lib/supabase'
 import { useTable } from '../../hooks/useSupabase'
 import { useQuotes, useQuoteLines, useQuoteOptions } from '../../hooks/useQuotes'
 import { useAgencies, useAgencyRateItems } from '../../hooks/useAgencies'
@@ -14,15 +13,19 @@ import { fmtDate, toISODate } from '../../utils/dates'
 import { FALLBACK_TAXI_PRICING } from '../../utils/taxiPricing'
 import { QUOTE_STATUS_STYLE, buildCatalog, buildPriceList, fmtEur, optionTotals } from '../../utils/quotes'
 import type {
-  Enquiry, PriceItem, Quote, QuotePriceListCategory, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
+  Enquiry, PriceItem, Quote, QuotePriceListRow, SharedLink, QuotePriceListCategory, RoomRate, TaxiPricingDefaults, TransferReferencePrice,
 } from '../../types/database'
 import QuoteEditor from './QuoteEditor'
 import { useQuotePhotos } from '../../lib/quotePhotos'
-import { printQuote } from '../../utils/printQuote'
+import { printQuote, withPhotos } from '../../utils/printQuote'
+import { buildQuoteDoc } from '../../utils/quoteDocument'
+import { createQuote, publishQuote, quoteLinkOf } from './quoteActions'
 
 const fieldCls = 'px-2 py-1.5 border rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200'
 
-export default function QuotesTab() {
+/** `initialOpenId`: a quote to open straight away (from an enquiry's "New quote");
+ *  the parent remounts this tab with a new key to open another one. */
+export default function QuotesTab({ initialOpenId = null }: { initialOpenId?: string | null }) {
   const quotesQ = useQuotes()
   const optionsQ = useQuoteOptions()
   const linesQ = useQuoteLines()
@@ -38,8 +41,9 @@ export default function QuotesTab() {
   const { data: referencePrices } = useTable<TransferReferencePrice>('transfer_reference_prices')
   const { data: partnerHotels } = usePartnerHotels()
   const { photos } = useQuotePhotos()
+  const { data: sharedLinks, refresh: refreshLinks } = useTable<SharedLink>('shared_links')
 
-  const [openId, setOpenIdState] = useState<string | null>(null)
+  const [openId, setOpenIdState] = useState<string | null>(initialOpenId)
   // The list and the editor are different screens: each starts at the top.
   const setOpenId = (id: string | null) => { setOpenIdState(id); window.scrollTo({ top: 0 }) }
   const [creating, setCreating] = useState(false)
@@ -89,31 +93,38 @@ export default function QuotesTab() {
     const enquiry = enquiries.find(e => e.id === newEnquiry) ?? null
     const title = newTitle.trim() || enquiry?.name || ''
     if (!title) { notifyError('Give the quote a name (or pick an enquiry).'); return }
-    const { data: q, error } = await supabase.from('quotes').insert([{
-      title,
-      enquiry_id: enquiry?.id ?? null,
-      language: enquiry?.language ?? 'en',
-    }]).select().single()
-    if (error || !q) { notifyError('Error: ' + (error?.message ?? 'no quote created')); return }
-    const { error: e2 } = await supabase.from('quote_options').insert([{
-      quote_id: q.id, sort_order: 0, label: 'Option A', party_size: enquiry?.party_size ?? 2, nights: 7,
-    }])
-    if (e2) notifyError('Quote created, but its first option failed: ' + e2.message)
+    const r = await createQuote(title, enquiry)
+    if ('error' in r) { notifyError('Error: ' + r.error); refresh(); return }
     setCreating(false); setNewTitle(''); setNewEnquiry('')
     refresh()
-    setOpenId(q.id)
+    setOpenId(r.id)
   }
+
+  // Everything the client document is built from, for one state of a quote.
+  const docBase = (q: Quote, priceRows: QuotePriceListRow[]) => ({
+    quote: q, options: optionsOf(q.id), lines: linesOf(q.id),
+    agency: agencies.find(a => a.id === q.agency_id) ?? null,
+    accommodations, rooms, roomRates, priceRows,
+  })
 
   if (open) {
     return (
       <QuoteEditor quote={open} options={optionsOf(open.id)} lines={linesOf(open.id)}
         agencies={agencies} enquiries={enquiries} catalog={catalog} priceListFor={priceListFor}
         accommodations={accommodations} photos={photos}
-        onPdf={priceRows => printQuote({
-          quote: open, options: optionsOf(open.id), lines: linesOf(open.id),
-          agency: agencies.find(a => a.id === open.agency_id) ?? null,
-          accommodations, rooms, roomRates, priceRows,
-        }, photos)}
+        onPdf={priceRows => printQuote(docBase(open, priceRows), photos)}
+        docFor={(q, priceRows) => buildQuoteDoc(withPhotos(docBase(q, priceRows), photos))}
+        shareLink={quoteLinkOf(sharedLinks, open.id)}
+        onPublish={async (q, priceRows) => {
+          const r = await publishQuote({
+            quote: q, priceRows,
+            docFor: qq => buildQuoteDoc(withPhotos(docBase(qq, priceRows), photos)),
+            link: quoteLinkOf(sharedLinks, q.id),
+            enquiry: enquiries.find(e => e.id === q.enquiry_id) ?? null,
+          })
+          refresh(); refreshLinks()
+          return r
+        }}
         onBack={() => setOpenId(null)} refresh={refresh} />
     )
   }

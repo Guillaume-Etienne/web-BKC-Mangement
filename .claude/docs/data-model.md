@@ -496,6 +496,12 @@ Guillaume ») — F&F : rien (gui : « c'est eux qui font ça »).
   `price_list_snapshot` = lignes figées au passage à **sent** (NULL = suit les tarifs actuels ;
   retour à draft = NULL ; « ↻ update to current prices »). Calcul `buildPriceList` : markup → majoré
   comme les lignes ; own_grid → grille agence pour cours/location, nos tarifs pour le reste.
+  **Page client** (étape 2, migr. `2026-12-10b` enum + `2026-12-10c`) : « 📤 Send to client » (éditeur)
+  passe un draft en sent (liste de prix figée), écrit `client_snapshot` = `buildQuoteDoc()` (document sûr,
+  même rendu que le PDF via `renderQuoteHtml`), crée le lien `shared_links` type `quote`
+  (`params.quote_id`, 365 j), copie l'URL ; demande liée → `waiting` (si new/talking) + note + silence remis
+  à zéro. Le devis modifié ensuite → bandeau ambre « ↻ Update client page » (comparaison `canonicalJson`,
+  jsonb réordonne les clés). Fiche demande : section « Quotes » + « 💶 New quote » (`quoteActions.ts`).
 - `quote_options` : une colonne = `label`, `party_size`, `nights`, `is_chosen` (★).
 - `quote_lines` : `section` (transfer/accommodation/lessons/rental/center/food/activity/extension/other),
   `unit_price` **EUR figé à l'ajout** (modifiable ; le modifier efface `price_original`),

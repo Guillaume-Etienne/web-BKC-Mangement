@@ -178,42 +178,63 @@ export interface QuoteDocInput {
   priceRows: QuotePriceListRow[]
   coverUrl: string | null
   secondUrl: string | null
-  logoUrl: string
 }
 
-const CATEGORY_ORDER: QuotePriceListCategory[] = ['lessons', 'rental', 'center', 'food', 'activity']
+// ── The client document: what the client may read, nothing else ─────────────
+// Built here, stored as quotes.client_snapshot when the quote is published, and
+// served to the 'quote' share link by quote_share(). Everything in it is already
+// computed and translated: no unit price, no agency share or rate, no internal
+// note or title. (2026-12-10, step 2.)
 
-export function buildQuoteHtml(input: QuoteDocInput): string {
+export interface QuoteDocOption {
+  label: string
+  partySize: number
+  nights: number
+  chosen: boolean
+  total: number
+  perPerson: number
+  from: string | null          // ISO day
+  to: string | null
+  includes: { label: string; qty: string }[]
+}
+
+export interface QuoteDoc {
+  v: 1
+  lang: QuoteLanguage
+  quoteNumber: number
+  date: string                 // ISO day: sent, else created
+  arrival: string | null
+  validUntil: string | null
+  coverUrl: string | null
+  secondUrl: string | null
+  tagline: string | null
+  signoff: string | null       // null = ours, in the quote's language
+  options: QuoteDocOption[]
+  stays: { name: string; text: string }[]
+  excludeMeals: boolean
+  excludeExtras: boolean
+  priceRows: { category: QuotePriceListCategory; label: string; unit: string; price: number }[]
+}
+
+export function buildQuoteDoc(input: QuoteDocInput): QuoteDoc {
   const { quote, agency } = input
   const lang = quoteLang(quote)
-  const t = T[lang]
   const opts = [...input.options].sort((a, b) => a.sort_order - b.sort_order)
   const lines = sortLines(input.lines)
   const ctx = { pricing: quote.agency_pricing, commissionPct: Number(quote.agency_commission_pct) }
-  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-  // ── Options ──
-  const cards = opts.map(o => {
+  const options = opts.map((o): QuoteDocOption => {
     const tot = optionTotals(lines, o, ctx)
-    const included = lines.filter(l => lineQty(l, o) > 0).map(l => {
-      const q = qtyText(lineQty(l, o), l.unit, lang)
-      return `<li>${esc(translateName(l.label, lang))}${q ?` <span class="qty">· ${q}</span>` : ''}</li>`
-    }).join('')
-    const dates = quote.arrival_date
-      ? `<p class="dates">${t.from} ${fmtLongDate(quote.arrival_date, lang)} ${t.to} ${fmtLongDate(addDays(quote.arrival_date, o.nights), lang)}</p>`
-      : ''
-    return `<div class="card${o.is_chosen ? ' chosen' : ''}">
-      <h3>${esc(o.label)}</h3>
-      <p class="meta">${plural(o.party_size, t.people, t.peoples)} · ${plural(o.nights, t.night, t.nights)}</p>
-      ${dates}
-      <div class="price"><span class="lbl">${t.total}</span><span class="amt">${fmtMoney(tot.total, lang)}</span>
-        <span class="ttc">${t.ttc}</span></div>
-      ${o.party_size > 1 ? `<p class="pp">${t.perPerson} ${fmtMoney(tot.perPerson, lang)}</p>` : ''}
-      <h4>${t.includes}</h4><ul>${included}</ul>
-    </div>`
-  }).join('')
+    return {
+      label: o.label, partySize: o.party_size, nights: o.nights, chosen: o.is_chosen,
+      total: tot.total, perPerson: tot.perPerson,
+      from: quote.arrival_date, to: quote.arrival_date ? addDays(quote.arrival_date, o.nights) : null,
+      includes: lines.filter(l => lineQty(l, o) > 0)
+        .map(l => ({ label: translateName(l.label, lang), qty: qtyText(lineQty(l, o), l.unit, lang) })),
+    }
+  })
 
-  // ── Your stay: each accommodation the options use, once ──
+  // Your stay: each accommodation the options use, once, when it has a text.
   const accIds: string[] = []
   for (const l of lines) {
     if (l.section !== 'accommodation' || !opts.some(o => lineQty(l, o) > 0)) continue
@@ -224,51 +245,110 @@ export function buildQuoteHtml(input: QuoteDocInput): string {
     .filter((a): a is Accommodation => !!a)
     .map(a => ({ name: a.name, text: descriptionIn(a, lang) }))
     .filter((a): a is { name: string; text: string } => !!a.text)
-  const staySection = stays.length ? `<section>
+
+  const hasLessons = lines.some(l => l.section === 'lessons' || l.section === 'rental')
+  return {
+    v: 1, lang, quoteNumber: quote.quote_number,
+    date: (quote.sent_at ?? quote.created_at).slice(0, 10),
+    arrival: quote.arrival_date, validUntil: quote.valid_until,
+    coverUrl: input.coverUrl, secondUrl: input.secondUrl,
+    tagline: agency?.quote_tagline?.trim() || null,
+    signoff: agency?.quote_signoff?.trim() || null,
+    options, stays,
+    excludeMeals: !lines.some(l => l.section === 'food'),
+    excludeExtras: !hasLessons && input.priceRows.length > 0,
+    priceRows: CATEGORY_ORDER.flatMap(c => input.priceRows.filter(r => r.category === c)
+      .map(r => ({ category: c, label: priceRowLabel(r.label, lang), unit: unitText(r.unit, lang), price: r.price }))),
+  }
+}
+
+/** JSON with sorted keys: a snapshot read back from jsonb (which reorders keys)
+ *  compares equal to the same document built again. */
+export function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`
+  if (v && typeof v === 'object') {
+    return `{${Object.keys(v as Record<string, unknown>).sort()
+      .map(k => `${JSON.stringify(k)}:${canonicalJson((v as Record<string, unknown>)[k])}`).join(',')}}`
+  }
+  return JSON.stringify(v ?? null)
+}
+
+const CATEGORY_ORDER: QuotePriceListCategory[] = ['lessons', 'rental', 'center', 'food', 'activity']
+
+export interface RenderOptions {
+  /** 'pdf': admin window (print + close); 'share': the client's page (print only). */
+  mode: 'pdf' | 'share'
+  /** The browser title — the PDF's file name. */
+  docTitle: string
+  logoUrl: string
+}
+
+export function renderQuoteHtml(doc: QuoteDoc, opt: RenderOptions): string {
+  const lang = doc.lang
+  const t = T[lang]
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+  const cards = doc.options.map(o => `<div class="card${o.chosen ? ' chosen' : ''}">
+      <h3>${esc(o.label)}</h3>
+      <p class="meta">${plural(o.partySize, t.people, t.peoples)} · ${plural(o.nights, t.night, t.nights)}</p>
+      ${o.from && o.to ? `<p class="dates">${t.from} ${fmtLongDate(o.from, lang)} ${t.to} ${fmtLongDate(o.to, lang)}</p>` : ''}
+      <div class="price"><span class="lbl">${t.total}</span><span class="amt">${fmtMoney(o.total, lang)}</span>
+        <span class="ttc">${t.ttc}</span></div>
+      ${o.partySize > 1 ? `<p class="pp">${t.perPerson} ${fmtMoney(o.perPerson, lang)}</p>` : ''}
+      <h4>${t.includes}</h4><ul>${o.includes.map(i =>
+        `<li>${esc(i.label)}${i.qty ? ` <span class="qty">· ${esc(i.qty)}</span>` : ''}</li>`).join('')}</ul>
+    </div>`).join('')
+
+  const staySection = doc.stays.length ? `<section>
     <h2>${t.stay}</h2>
-    ${stays.map(s => `<div class="stay">${stays.length > 1 ? `<h3>${esc(s.name)}</h3>` : ''}<p>${nl2br(s.text)}</p></div>`).join('')}
+    ${doc.stays.map(s => `<div class="stay">${doc.stays.length > 1 ? `<h3>${esc(s.name)}</h3>` : ''}<p>${nl2br(s.text)}</p></div>`).join('')}
   </section>` : ''
 
-  // ── Not included ──
-  const hasFood = lines.some(l => l.section === 'food')
-  const hasLessons = lines.some(l => l.section === 'lessons' || l.section === 'rental')
-  const excluded = [t.flights, ...(hasFood ? [] : [t.meals]),
-    ...(!hasLessons && input.priceRows.length ? [t.extras] : []), t.personal]
+  const excluded = [t.flights, ...(doc.excludeMeals ? [t.meals] : []), ...(doc.excludeExtras ? [t.extras] : []), t.personal]
 
-  // ── Price list ──
-  const groups = CATEGORY_ORDER.map(c => ({ c, rows: input.priceRows.filter(r => r.category === c) })).filter(g => g.rows.length)
+  const groups = CATEGORY_ORDER.map(c => ({ c, rows: doc.priceRows.filter(r => r.category === c) })).filter(g => g.rows.length)
   const priceSection = groups.length ? `<section class="prices">
     <h2>${t.priceList}</h2>
     <div class="prices-head">
       <p>${t.priceListIntro}</p>
-      ${input.secondUrl ? `<img class="side" src="${esc(input.secondUrl)}" alt="">` : ''}
+      ${doc.secondUrl ? `<img class="side" src="${esc(doc.secondUrl)}" alt="">` : ''}
     </div>
     <div class="groups">${groups.map(g => `<div class="group"><h3>${t[g.c]}</h3><table>${g.rows.map(r =>
-      `<tr><td>${esc(priceRowLabel(r.label, lang))}</td><td class="num">${fmtMoney(r.price, lang)}<span class="unit"> ${esc(unitText(r.unit, lang))}</span></td></tr>`,
+      `<tr><td>${esc(r.label)}</td><td class="num">${fmtMoney(r.price, lang)}<span class="unit"> ${esc(r.unit)}</span></td></tr>`,
     ).join('')}</table></div>`).join('')}</div>
   </section>` : ''
 
-  const tagline = agency?.quote_tagline?.trim()
-  const signoff = agency?.quote_signoff?.trim() || t.signoff
-  const sentOn = quote.sent_at ? quote.sent_at.slice(0, 10) : quote.created_at.slice(0, 10)
-  const first = opts[0]
-  const sameShape = opts.every(o => o.party_size === first?.party_size && o.nights === first?.nights)
+  const first = doc.options[0]
+  const sameShape = doc.options.every(o => o.partySize === first?.partySize && o.nights === first?.nights)
+  const arrival = doc.arrival ? `${t.arrival} ${fmtLongDate(doc.arrival, lang)}` : ''
   const summary = first && sameShape
-    ? `${plural(first.party_size, t.people, t.peoples)} · ${plural(first.nights, t.night, t.nights)}${quote.arrival_date ? ` · ${t.arrival} ${fmtLongDate(quote.arrival_date, lang)}` : ''}`
-    : quote.arrival_date ? `${t.arrival} ${fmtLongDate(quote.arrival_date, lang)}` : ''
+    ? [`${plural(first.partySize, t.people, t.peoples)} · ${plural(first.nights, t.night, t.nights)}`, arrival].filter(Boolean).join(' · ')
+    : arrival
+
+  const toolbar = opt.mode === 'pdf'
+    ? `<div class="no-print toolbar">
+    <span>📄 ${esc(opt.docTitle)}</span>
+    <button class="btn-print" onclick="window.print()">🖨️ ${t.print}</button>
+    <button class="btn-close" onclick="window.close()">✕ ${t.close}</button>
+  </div>`
+    : `<div class="no-print toolbar share">
+    <span>${t.quote} Q-${doc.quoteNumber} · Bilene Kite Center</span>
+    <button class="btn-print" onclick="window.print()">🖨️ ${t.print}</button>
+  </div>`
 
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head>
 <meta charset="utf-8">
-<title>${esc(`${t.quote} BKC Q-${quote.quote_number} — ${quote.title}`)}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(opt.docTitle)}</title>
 <style>
   @page { size: A4; margin: 12mm; }
   @media print { .no-print { display: none !important; } body { padding: 0; } }
   * { box-sizing: border-box; }
   :root { --sea: #0e7490; --sea-light: #ecfeff; --kite: #ea580c; --ink: #1f2937; --muted: #6b7280; }
   body { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; font-size: 10.5pt; color: var(--ink);
-         margin: 0 auto; padding: 20px 28px; max-width: 210mm; line-height: 1.45; }
+         margin: 0 auto; padding: 20px 28px; max-width: 210mm; line-height: 1.45; background: #fff; }
   .toolbar { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 10px 16px; margin-bottom: 20px;
              display: flex; gap: 10px; align-items: center; }
   .toolbar span { flex: 1; font-size: 10pt; color: #0369a1; }
@@ -291,7 +371,7 @@ export function buildQuoteHtml(input: QuoteDocInput): string {
   h2 { color: var(--sea); font-size: 13pt; text-transform: uppercase; letter-spacing: 1px; margin: 22px 0 8px;
        padding-bottom: 4px; border-bottom: 2px solid var(--sea-light); }
   section, .card, .group, .stay { break-inside: avoid; }
-  .cards { display: grid; grid-template-columns: repeat(${Math.min(Math.max(opts.length, 1), 3)}, 1fr); gap: 12px; }
+  .cards { display: grid; grid-template-columns: repeat(${Math.min(Math.max(doc.options.length, 1), 3)}, 1fr); gap: 12px; }
   .card { border: 1px solid #d1d5db; border-radius: 10px; padding: 14px; background: #fff; }
   .card.chosen { border: 2px solid var(--kite); }
   .card h3 { margin: 0; font-size: 13pt; color: var(--ink); }
@@ -322,29 +402,33 @@ export function buildQuoteHtml(input: QuoteDocInput): string {
   .closing p { margin: 0 0 6px; }
   .closing .sign { font-weight: 600; }
   footer { margin-top: 26px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.5pt; color: var(--muted); text-align: center; }
+  @media screen and (max-width: 640px) {
+    body { padding: 12px; font-size: 11pt; }
+    .cards, .groups { grid-template-columns: 1fr; }
+    .hero { height: 58vw; }
+    .hero h1 { font-size: 18pt; }
+    .prices-head img.side { display: none; }
+    header img { height: 52px; }
+  }
 </style>
 </head>
 <body>
-  <div class="no-print toolbar">
-    <span>📄 ${esc(`${t.quote} Q-${quote.quote_number} — ${quote.title}`)}</span>
-    <button class="btn-print" onclick="window.print()">🖨️ ${t.print}</button>
-    <button class="btn-close" onclick="window.close()">✕ ${t.close}</button>
-  </div>
+  ${toolbar}
 
   <header>
-    <img src="${esc(input.logoUrl)}" alt="Bilene Kite Center" onerror="this.style.display='none'">
-    <div class="ref">${t.quote} Q-${quote.quote_number}<br>${fmtLongDate(sentOn, lang)}</div>
+    <img src="${esc(opt.logoUrl)}" alt="Bilene Kite Center" onerror="this.style.display='none'">
+    <div class="ref">${t.quote} Q-${doc.quoteNumber}<br>${fmtLongDate(doc.date, lang)}</div>
   </header>
 
   <div class="hero">
-    ${input.coverUrl ? `<img src="${esc(input.coverUrl)}" alt="">` : ''}
+    ${doc.coverUrl ? `<img src="${esc(doc.coverUrl)}" alt="">` : ''}
     <div class="overlay"><h1>${t.title}</h1><p class="place">${t.place}</p></div>
   </div>
-  ${tagline ? `<p class="tagline">${esc(tagline)}</p>` : ''}
+  ${doc.tagline ? `<p class="tagline">${esc(doc.tagline)}</p>` : ''}
   ${summary ? `<p class="summary">${summary}</p>` : ''}
 
   <section>
-    <h2>${opts.length > 1 ? t.options : t.option}</h2>
+    <h2>${doc.options.length > 1 ? t.options : t.option}</h2>
     <div class="cards">${cards}</div>
   </section>
 
@@ -357,14 +441,28 @@ export function buildQuoteHtml(input: QuoteDocInput): string {
 
   ${priceSection}
 
-  ${quote.valid_until ? `<p class="valid">${t.validUntil} ${fmtLongDate(quote.valid_until, lang)}.</p>` : ''}
+  ${doc.validUntil ? `<p class="valid">${t.validUntil} ${fmtLongDate(doc.validUntil, lang)}.</p>` : ''}
 
   <div class="closing">
     <p>${t.closing}</p>
-    <p class="sign">${nl2br(signoff)}</p>
+    <p class="sign">${nl2br(doc.signoff ?? t.signoff)}</p>
   </div>
 
   <footer>Bilene Kite Center · Bilene, Mozambique · bilenekite.com</footer>
 </body>
 </html>`
+}
+
+/** The admin's PDF window: the file name carries the quote's own title. */
+export function buildQuoteHtml(input: QuoteDocInput & { logoUrl: string }): string {
+  const t = T[quoteLang(input.quote)]
+  return renderQuoteHtml(buildQuoteDoc(input), {
+    mode: 'pdf', logoUrl: input.logoUrl,
+    docTitle: `${t.quote} BKC Q-${input.quote.quote_number} — ${input.quote.title}`,
+  })
+}
+
+/** The client page's title — never the internal quote title. */
+export function shareDocTitle(doc: Pick<QuoteDoc, 'lang' | 'quoteNumber'>): string {
+  return `${T[doc.lang].quote} Bilene Kite Center Q-${doc.quoteNumber}`
 }

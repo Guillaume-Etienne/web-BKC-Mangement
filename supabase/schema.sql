@@ -15,7 +15,7 @@ CREATE TYPE day_slot                        AS ENUM ('morning', 'afternoon', 'ev
 CREATE TYPE price_category                  AS ENUM ('lesson', 'activity', 'rental', 'meal', 'center_access');
 CREATE TYPE taxi_trip_type                  AS ENUM ('aero-to-center', 'center-to-aero', 'aero-to-spot', 'spot-to-aero', 'center-to-town', 'town-to-center', 'other');
 CREATE TYPE taxi_trip_status                AS ENUM ('confirmed', 'needs_details', 'done');
-CREATE TYPE shared_link_type                AS ENUM ('forecast', 'taxi', 'client', 'driver', 'taxi_manager', 'activity_provider', 'booking_form', 'restaurant', 'enquiry_form', 'partner_hotel', 'instructor', 'walkin', 'palmeiras');
+CREATE TYPE shared_link_type                AS ENUM ('forecast', 'taxi', 'client', 'driver', 'taxi_manager', 'activity_provider', 'booking_form', 'restaurant', 'enquiry_form', 'partner_hotel', 'instructor', 'walkin', 'palmeiras', 'quote');
 CREATE TYPE equipment_category              AS ENUM ('kite', 'board', 'surfboard', 'foilboard', 'bar', 'wing', 'paddle');  -- 'bar' 2026-09-07, 'wing' 2026-10-14, 'paddle' 2026-12-04
 -- Tout ce que l'app facture automatiquement : une valeur = un tarif (index unique sur
 -- price_items). Brancher un nouveau poste = ajouter une valeur, pas une colonne.
@@ -1714,7 +1714,11 @@ CREATE TABLE IF NOT EXISTS quotes (
   -- categories, and the rows frozen when sent (NULL = follows the app's rates).
   price_list          TEXT[] NOT NULL DEFAULT '{}',
   price_list_snapshot JSONB,
-  cover_photo         TEXT                -- quote-photos path; NULL = first (2026-12-10)
+  cover_photo         TEXT,               -- quote-photos path; NULL = first (2026-12-10)
+  -- Client page (2026-12-10c): the client-safe copy served by quote_share()
+  -- to the 'quote' link (utils/quoteDocument.ts QuoteDoc). NULL = not published.
+  client_snapshot     JSONB,
+  client_snapshot_at  TIMESTAMPTZ
 );
 -- Quote PDF (2026-12-10): "Your stay" per accommodation, agency personalisation,
 -- photos in the public bucket quote-photos (admins write). See migration.

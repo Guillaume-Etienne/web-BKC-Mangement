@@ -651,6 +651,10 @@ export interface Quote {
   price_list_snapshot?: QuotePriceListRow[] | null
   /** Storage path in the quote-photos bucket; null = the first photo (2026-12-10). */
   cover_photo?: string | null
+  /** The client-safe copy served to the 'quote' link (2026-12-10c) — see
+   *  utils/quoteDocument.ts QuoteDoc. null = not published. */
+  client_snapshot?: unknown
+  client_snapshot_at?: string | null
 }
 
 export type QuoteLanguage = 'fr' | 'en' | 'es'
@@ -735,7 +739,7 @@ export interface PartnerHotelPayment {
 }
 
 // Shared public links
-export type SharedLinkType = 'forecast' | 'taxi' | 'client' | 'driver' | 'taxi_manager' | 'activity_provider' | 'booking_form' | 'restaurant' | 'enquiry_form' | 'partner_hotel' | 'instructor' | 'walkin' | 'palmeiras'
+export type SharedLinkType = 'forecast' | 'taxi' | 'client' | 'driver' | 'taxi_manager' | 'activity_provider' | 'booking_form' | 'restaurant' | 'enquiry_form' | 'partner_hotel' | 'instructor' | 'walkin' | 'palmeiras' | 'quote'
 
 export interface SharedLink {
   id: string

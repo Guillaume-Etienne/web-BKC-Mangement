@@ -66,6 +66,7 @@ export function clearTableCache(): void {
  *  from here keeps the safe default, '*'. */
 const RPC_WRITES: Record<string, string | null> = {
   palmeiras_open_since: null,
+  quote_share: null,
   get_page_usage: null,
   get_db_stats: null, // VOLATILE in SQL but only reads catalog sizes
   track_page_views: 'page_views',

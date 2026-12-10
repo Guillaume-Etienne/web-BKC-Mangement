@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabase'
 import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
 import type {
-  Accommodation, Agency, Enquiry, Quote, QuoteLine, QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuoteStatus,
+  Accommodation, Agency, Enquiry, SharedLink, Quote, QuoteLine, QuoteOption, QuotePriceListCategory, QuotePriceListRow, QuoteStatus,
 } from '../../types/database'
 import {
   PRICE_LIST_CATEGORIES, QUOTE_SECTIONS, QUOTE_STATUS_STYLE, QTY_RULE_LABEL, agencyPricing, fmtEur, isQtyTyped, lineQty, optionTotals,
@@ -14,6 +14,8 @@ import {
 } from '../../utils/quotes'
 import QuoteCatalogPicker from './QuoteCatalogPicker'
 import { fmtDate, toISODate } from '../../utils/dates'
+import { canonicalJson, type QuoteDoc } from '../../utils/quoteDocument'
+import { quoteShareUrl } from './quoteActions'
 
 type WriteResult = PromiseLike<{ error: { message: string } | null }>
 
@@ -70,11 +72,19 @@ interface Props {
   photos: string[]
   /** Opens the client document, ready to save as PDF. */
   onPdf: (priceRows: QuotePriceListRow[]) => void
+  /** The client document for a state of this quote (what the link would show). */
+  docFor: (quote: Quote, priceRows: QuotePriceListRow[]) => QuoteDoc
+  /** The quote's active client link, if it has one. */
+  shareLink: SharedLink | null
+  /** Publishes the client page (creates the link the first time). */
+  onPublish: (quote: Quote, priceRows: QuotePriceListRow[]) => Promise<{ token: string; first: boolean } | { error: string }>
   onBack: () => void
   refresh: () => void
 }
 
-export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, accommodations, photos, onPdf, onBack, refresh }: Props) {
+export default function QuoteEditor({ quote, options, lines, agencies, enquiries, catalog, priceListFor, accommodations, photos, onPdf, docFor, shareLink, onPublish, onBack, refresh }: Props) {
+  const [publishing, setPublishing] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [picking, setPicking] = useState(false)
   // Quantities typed one after another on the same line, before the refresh of the
   // first lands, must not overwrite each other: the latest map is kept here.
@@ -127,6 +137,24 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
     updateQuote({ price_list: next, ...(frozenList ? { price_list_snapshot: snapshotOf(next) } : {}) })
   }
   const priceRows = frozenList ?? priceListFor(listCategories)
+  // ── Client page ──
+  const published = quote.client_snapshot != null
+  const shareUrl = shareLink ? quoteShareUrl(shareLink.token) : null
+  const outOfDate = published && canonicalJson(docFor(quote, priceRows)) !== canonicalJson(quote.client_snapshot)
+  const copyUrl = (url: string) => {
+    void navigator.clipboard.writeText(url)
+    setCopied(true); setTimeout(() => setCopied(false), 1500)
+  }
+  const publish = async () => {
+    setPublishing(true)
+    const r = await onPublish(quote, priceRows)
+    setPublishing(false)
+    if ('error' in r) { notifyError('Error: ' + r.error); return }
+    copyUrl(quoteShareUrl(r.token))
+    notifyInfo(r.first
+      ? 'Client page published — link copied. The enquiry is now “Their turn”, with a note.'
+      : 'Client page updated — same link, copied.')
+  }
   const deleteQuote = async () => {
     if (!await askConfirm(`Delete quote Q-${quote.quote_number} “${quote.title}” and all its lines?`)) return
     if (await write(supabase.from('quotes').delete().eq('id', quote.id))) onBack()
@@ -279,6 +307,37 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
               ))}
             </select>
           </label>
+        </div>
+        <div className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${outOfDate ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300' : 'bg-gray-50 dark:bg-gray-800/50 text-gray-600 dark:text-gray-400'}`}>
+          <span className="font-medium">🔗 Client page</span>
+          {!published || !shareUrl ? (
+            <>
+              <span className="text-xs">{published ? 'published, but its link is gone' : 'not sent yet — the PDF is the same document'}</span>
+              <button onClick={publish} disabled={publishing}
+                className="ml-auto px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium disabled:opacity-50">
+                {publishing ? 'Publishing…' : '📤 Send to client'}
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="text-xs">
+                {outOfDate ? '⚠ the quote changed since it was published — the client still sees the old version'
+                  : `up to date · published ${quote.client_snapshot_at ? fmtDate(toISODate(new Date(quote.client_snapshot_at))) : ''}`}
+              </span>
+              <span className="ml-auto flex flex-wrap gap-2">
+                {outOfDate && (
+                  <button onClick={publish} disabled={publishing}
+                    className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium disabled:opacity-50">
+                    {publishing ? 'Updating…' : '↻ Update client page'}
+                  </button>
+                )}
+                <button onClick={() => copyUrl(shareUrl)} className="px-3 py-1.5 rounded bg-white dark:bg-gray-900 border text-sm">
+                  {copied ? '✅ Copied' : '📋 Copy link'}
+                </button>
+                <a href={shareUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded bg-white dark:bg-gray-900 border text-sm">↗ Open</a>
+              </span>
+            </>
+          )}
         </div>
         <CommitInput multiline label="Internal notes" placeholder="Internal notes (never shown to the client)"
           value={quote.notes ?? ''} onCommit={v => updateQuote({ notes: v.trim() || null })}

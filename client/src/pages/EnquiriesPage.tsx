@@ -42,9 +42,11 @@ interface Props {
   /** Set by the global search: open this enquiry's panel straight away. */
   initialEnquiryId?: string | null
   onEnquiryOpened?: () => void
+  /** Opens a quote in Requests → Quotes (the enquiry panel's quotes section). */
+  onOpenQuote?: (quoteId: string) => void
 }
 
-export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened }: Props) {
+export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpenQuote }: Props) {
   const { data: enquiries, refresh } = useTable<Enquiry>('enquiries', { order: 'last_contact_at' })
   const { data: sources } = useTable<EnquirySource>('enquiry_sources', { order: 'sort_order' })
   // Loaded whole so the search box can look inside the conversation. Fine at a
@@ -381,6 +383,7 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened }: Pro
               onSaved={() => { refresh(); if (creating) { setCreating(false) } }}
               onClose={() => { setSelected(null); setCreating(false) }}
               onDeleted={() => { setSelected(null); setCreating(false); refresh() }}
+              onOpenQuote={onOpenQuote}
             />
           </div>
         </Modal>

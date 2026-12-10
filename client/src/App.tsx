@@ -58,6 +58,7 @@ const SHARE_PAGES = {
   palmeiras:         () => import('./pages/PalmeirasSharePage'),
   instructor:        () => import('./pages/InstructorSharePage'),
   walkin:            () => import('./pages/WalkInSharePage'),
+  quote:             () => import('./pages/QuoteSharePage'),
 } satisfies Record<SharedLinkType, () => Promise<unknown>>
 const ForecastSharePage         = lazy(SHARE_PAGES.forecast)
 const TaxiSharePage             = lazy(SHARE_PAGES.taxi)
@@ -72,6 +73,7 @@ const PartnerHotelSharePage     = lazy(SHARE_PAGES.partner_hotel)
 const PalmeirasSharePage        = lazy(SHARE_PAGES.palmeiras)
 const InstructorSharePage       = lazy(SHARE_PAGES.instructor)
 const WalkInSharePage           = lazy(SHARE_PAGES.walkin)
+const QuoteSharePage            = lazy(SHARE_PAGES.quote)
 // Not lazy: ⌘K must answer instantly, and a chunk fetched on first keystroke
 // would make the palette feel broken on a bad connection.
 import GlobalSearch from './components/common/GlobalSearch'
@@ -358,6 +360,7 @@ function App() {
       sharedLink.type === 'palmeiras'         ? <PalmeirasSharePage /> :
       sharedLink.type === 'instructor'        ? <InstructorSharePage instructorId={sharedLink.params?.instructor_id ?? ''} /> :
       sharedLink.type === 'walkin'            ? <WalkInSharePage clientId={sharedLink.params?.client_id ?? ''} /> :
+      sharedLink.type === 'quote'             ? <QuoteSharePage /> :
       null
     // An unknown type falls through to the normal app, exactly as before.
     // The credit footer goes under every share page except the enquiry form: that

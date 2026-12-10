@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Accommodation, Agency, Quote, QuoteLine, QuoteOption } from '../types/database'
-import { buildQuoteHtml, descriptionIn, lineAccommodationId, priceRowLabel, qtyText, translateName, unitText } from './quoteDocument'
+import { buildQuoteDoc, buildQuoteHtml, canonicalJson, descriptionIn, renderQuoteHtml, shareDocTitle, lineAccommodationId, priceRowLabel, qtyText, translateName, unitText } from './quoteDocument'
 
 const quote = {
   id: 'q', quote_number: 7, created_at: '2026-12-10T08:00:00Z', updated_at: '', title: 'Client X',
@@ -105,5 +105,31 @@ describe('names in the client language', () => {
     expect(translateName('San Martinho — chambre pour 2', 'fr')).toBe('San Martinho — chambre pour 2')
     expect(translateName('Private', 'en')).toBe('Private')
     expect(priceRowLabel('Private — from 4h', 'fr')).toBe('Cours privé — dès 4 h')
+  })
+})
+
+describe('client document (share page, step 2)', () => {
+  const doc = buildQuoteDoc(base)
+
+  it('carries totals and texts, never a net price, the agency rate or internal fields', () => {
+    const json = JSON.stringify(doc)
+    expect(doc.options.map(o => o.total)).toEqual([1675.57, 1181.82])
+    expect(json).not.toContain('123.45')        // unit price
+    expect(json).not.toMatch(/"12"|commission|agency|SECRET|Client X|unit_price|quantities/i)
+    expect(doc.tagline).toBe('Votre expert Adékua au Mozambique')
+  })
+
+  it('a snapshot read back with its keys reordered compares equal', () => {
+    const shuffled = JSON.parse(JSON.stringify(doc, Object.keys(doc).reverse().concat(
+      ...doc.options.map(o => Object.keys(o)), 'label', 'qty', 'name', 'text', 'category', 'unit', 'price')))
+    expect(canonicalJson(shuffled)).toBe(canonicalJson(doc))
+    expect(canonicalJson({ ...doc, options: [] })).not.toBe(canonicalJson(doc))
+  })
+
+  it('the share render shows no internal title and no close button', () => {
+    const html = renderQuoteHtml(doc, { mode: 'share', docTitle: shareDocTitle(doc), logoUrl: '/l.png' })
+    expect(html).not.toContain('Client X')
+    expect(html).not.toContain('window.close')
+    expect(html).toContain('<title>Devis Bilene Kite Center Q-7</title>')
   })
 })

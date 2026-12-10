@@ -9,6 +9,9 @@ import { i18n } from '../../data/i18n'
 import type { Lang } from '../../types/database'
 import { notifyError } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import { useQuotes } from '../../hooks/useQuotes'
+import { QUOTE_STATUS_STYLE } from '../../utils/quotes'
+import { createQuote } from '../quotes/quoteActions'
 
 /** Read the message, fill four fields, close. Twenty seconds.
  *
@@ -27,6 +30,8 @@ interface Props {
   onSaved: () => void
   onClose: () => void
   onDeleted?: () => void
+  /** Opens a quote in Requests → Quotes (2026-12-10). Absent = no quotes section. */
+  onOpenQuote?: (quoteId: string) => void
 }
 
 interface FormState {
@@ -69,7 +74,9 @@ function statusLabel(s: EnquiryStatus, lang: Lang): string {
   }[s]
 }
 
-export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDeleted }: Props) {
+export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDeleted, onOpenQuote }: Props) {
+  const { data: allQuotes, refresh: refreshQuotes } = useQuotes()
+  const quotes = enquiry ? allQuotes.filter(q => q.enquiry_id === enquiry.id) : []
   const { lang } = useLanguage()
   const [form, setForm] = useState<FormState>(() => toForm(enquiry))
   const [notes, setNotes] = useState<EnquiryNote[]>([])
@@ -378,6 +385,43 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
             <span className="text-gray-400 dark:text-gray-500">{i18n.enquiries.ep_brevo_not_configured[lang]}</span>
           )}
         </p>
+      )}
+
+      {/* ── Quotes made for this enquiry (2026-12-10) ─────────────────────── */}
+      {!isNew && enquiry && onOpenQuote && (
+        <div className="border-t border-gray-200 dark:border-gray-800 pt-4 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300">{i18n.enquiries.ep_section_quotes[lang]}</h3>
+            <button type="button" disabled={saving}
+              onClick={async () => {
+                setSaving(true)
+                const r = await createQuote(enquiry.name, enquiry)
+                setSaving(false)
+                refreshQuotes()
+                if ('error' in r) { notifyError(r.error); return }
+                onOpenQuote(r.id)
+              }}
+              className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded text-sm font-medium">
+              {i18n.enquiries.ep_btn_new_quote[lang]}
+            </button>
+          </div>
+          {quotes.length === 0 ? (
+            <p className="text-xs text-gray-500 dark:text-gray-400">{i18n.enquiries.ep_no_quote[lang]}</p>
+          ) : (
+            <ul className="space-y-1">
+              {quotes.map(q => (
+                <li key={q.id}>
+                  <button type="button" onClick={() => onOpenQuote(q.id)}
+                    className="w-full flex items-center gap-2 text-left text-sm px-2 py-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800/60">
+                    <span className="font-mono text-xs text-gray-400">Q-{q.quote_number}</span>
+                    <span className="flex-1 text-gray-800 dark:text-gray-200">{q.title}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${QUOTE_STATUS_STYLE[q.status]}`}>{q.status}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {/* ── The bridge to a real booking ───────────────────────────────────── */}

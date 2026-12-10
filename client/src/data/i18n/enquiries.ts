@@ -45,6 +45,9 @@ export const enquiriesI18n = {
   ep_brevo_not_configured: { fr: 'Synchronisation Brevo non configurée', en: 'Brevo sync not configured', es: 'Sincronización con Brevo no configurada' },
 
   // EnquiryPanel — bridge to full booking form
+  ep_section_quotes:     { fr: 'Devis', en: 'Quotes', es: 'Presupuestos' },
+  ep_btn_new_quote:      { fr: '💶 Nouveau devis', en: '💶 New quote', es: '💶 Nuevo presupuesto' },
+  ep_no_quote:           { fr: 'Aucun devis pour cette demande.', en: 'No quote for this enquiry yet.', es: 'Ningún presupuesto para esta solicitud.' },
   ep_section_full_form:  { fr: 'Formulaire de réservation complet', en: 'Full booking form', es: 'Formulario de reserva completo' },
   ep_btn_copy:           { fr: 'Copier', en: 'Copy', es: 'Copiar' },
   ep_btn_refresh:        { fr: 'Rafraîchir', en: 'Refresh', es: 'Actualizar' },
