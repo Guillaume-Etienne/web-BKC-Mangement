@@ -1,5 +1,5 @@
 import type { Booking, BookingCharge, BookingChargeCategory, BookingParticipant, Payment, Lesson, LessonType, Instructor, LessonRateOverride, DiningEvent, PriceItem, BillableType, PriceTier, Agency, AgencyBillingLine, AgencyInvoice } from '../../types/database'
-import { lessonBillable, lessonDiscipline } from '../../types/database'
+import { lessonBillable, lessonDiscipline, AGENCY_RATE_CATEGORIES } from '../../types/database'
 import type { SharedAccountingData } from './types'
 import { getBaseNightlyRate } from '../../utils/roomPricing'
 import { commissionEur } from '../../utils/partnerHotel'
@@ -1091,6 +1091,41 @@ export function agencyInvoiceLineLabel(
   return data.agencyRateItems.find(r => r.id === line.agency_rate_item_id)?.label ?? 'Prestation'
 }
 
+/** Printed order of an invoice's lines. The table is read without ORDER BY, so the
+ *  rows came back in physical order — which moves on every UPDATE: #053's invoice
+ *  (2026-12-11) printed the return transfer first and the outbound one last.
+ *  Order: rate-card categories (lessons, transfers, rental & storage,
+ *  accommodation, then anything unclassified), then the attached trip's date
+ *  (outbound before return on the same day), then label, then id — never twice
+ *  the same paper for the same lines. */
+export function sortAgencyInvoiceLines(
+  lines: AgencyBillingLine[],
+  data: Pick<SharedAccountingData, 'taxiTrips' | 'agencyRateItems'>
+): AgencyBillingLine[] {
+  const keyOf = (l: AgencyBillingLine) => {
+    const trip = data.taxiTrips.find(t => t.agency_billing_line_id === l.id)
+    const category = trip
+      ? 'transfer'
+      : data.agencyRateItems.find(r => r.id === l.agency_rate_item_id)?.category
+    const idx = AGENCY_RATE_CATEGORIES.findIndex(c => c.key === category)
+    return {
+      rank: idx === -1 ? AGENCY_RATE_CATEGORIES.length : idx,
+      date: trip?.date ?? '',
+      way: trip?.type === 'center-to-aero' ? 1 : 0,
+      label: agencyInvoiceLineLabel(l, data),
+    }
+  }
+  return lines
+    .map(l => ({ l, k: keyOf(l) }))
+    .sort((a, b) =>
+      a.k.rank - b.k.rank
+      || a.k.date.localeCompare(b.k.date)
+      || a.k.way - b.k.way
+      || a.k.label.localeCompare(b.k.label, 'fr', { numeric: true })
+      || a.l.id.localeCompare(b.l.id))
+    .map(x => x.l)
+}
+
 /** Everything the printed invoice needs. Returns null when the invoice has no
  *  lines yet — there is nothing to send, and printing an empty invoice to a
  *  partner is worse than printing none. */
@@ -1101,7 +1136,8 @@ export function buildAgencyInvoiceDoc(
   const invoice = data.agencyInvoices.find(i => i.id === invoiceId)
   if (!invoice) return null
 
-  const lines = data.agencyBillingLines.filter(l => l.agency_invoice_id === invoiceId)
+  const lines = sortAgencyInvoiceLines(
+    data.agencyBillingLines.filter(l => l.agency_invoice_id === invoiceId), data)
   if (lines.length === 0) return null
 
   const agency  = data.agencies.find(a => a.id === invoice.agency_id)

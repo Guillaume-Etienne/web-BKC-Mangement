@@ -1789,6 +1789,43 @@ describe('buildAgencyInvoiceDoc', () => {
     ])
   })
 
+  it('prints outbound before return whatever order the rows come back in (#053, 2026-12-11)', () => {
+    // The real #053 rows, in the physical order PostgREST returned them after an
+    // UPDATE: return first, outbound last.
+    const data = mkData({
+      agencies: [mkAgency({ id: 'ag1', commission_percent: 20 })],
+      agencyRateItems: [
+        mkAgencyRateItem({ id: 'wing', category: 'lesson', label: 'Pack cours Wing privé 4h', price: 200, unit_hours: 4 }),
+        mkAgencyRateItem({ id: 'car', category: 'transfer', label: 'Transfert voiture', price: 160, unit_hours: null }),
+        mkAgencyRateItem({ id: 'room', category: 'accommodation', label: 'Chambre vue mer', price: 85, unit_hours: null }),
+      ],
+      agencyInvoices: [mkAgencyInvoice({ id: 'inv1' })],
+      agencyBillingLines: [
+        mkAgencyLine({ id: 'ret', agency_rate_item_id: 'car', price: 160, unit_hours: null, agency_invoice_id: 'inv1' }),
+        mkAgencyLine({ id: 'c1', agency_rate_item_id: 'wing', price: 240, notes: 'Pack cours Privé 4h (wingfoil)', agency_invoice_id: 'inv1' }),
+        mkAgencyLine({ id: 'c2', agency_rate_item_id: 'wing', price: 240, notes: 'Pack cours Privé 4h (wingfoil)', agency_invoice_id: 'inv1' }),
+        mkAgencyLine({ id: 'lodge', agency_rate_item_id: 'room', price: 1190, unit_hours: null, notes: 'Hébergement — 14 nuits', agency_invoice_id: 'inv1' }),
+        mkAgencyLine({ id: 'out', agency_rate_item_id: 'car', price: 160, unit_hours: null, agency_invoice_id: 'inv1' }),
+      ],
+      taxiTrips: [
+        mkTaxiTrip({ id: 't2', date: '2026-12-11', type: 'center-to-aero', agency_billing_line_id: 'ret' }),
+        mkTaxiTrip({ id: 't1', date: '2026-11-27', type: 'aero-to-center', agency_billing_line_id: 'out' }),
+      ],
+    })
+    const doc = buildAgencyInvoiceDoc('inv1', data)!
+    expect(doc.lines.map(l => l.label)).toEqual([
+      'Pack cours Privé 4h (wingfoil)',
+      'Pack cours Privé 4h (wingfoil)',
+      'Transferts aller Maputo - Bilene le 27/11/2026',
+      'Transferts retour Bilene - Maputo le 11/12/2026',
+      'Hébergement — 14 nuits',
+    ])
+    expect(doc.gross).toBe(1990)
+    // Same paper whatever the input order.
+    const reversed = { ...data, agencyBillingLines: [...data.agencyBillingLines].reverse() }
+    expect(buildAgencyInvoiceDoc('inv1', reversed)!.lines).toEqual(doc.lines)
+  })
+
   it('carries the number, the agency ref and the guest', () => {
     const doc = buildAgencyInvoiceDoc('inv1', realCase())!
     expect(doc.invoice.invoice_number).toBe('20260819')
