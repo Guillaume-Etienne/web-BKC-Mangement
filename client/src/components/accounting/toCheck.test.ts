@@ -3,6 +3,7 @@ import { buildToCheck, countToCheck, ALL_TO_CHECK, DEFAULT_TO_CHECK, TO_CHECK_PR
 import {
   mkData, mkBooking, mkClient, mkLesson, mkLessonPrices, mkRental, mkPayment, mkAgency, mkAgencyLine,
   mkAgencyInvoice, mkAgencyRateItem, mkHouseSetup, mkBookingRoom, mkBookingRoomPrice, mkParticipant,
+  mkAccommodation, mkRoom, mkExternalBooking,
 } from './utils.fixtures'
 
 const TODAY = '2026-12-15'
@@ -136,5 +137,21 @@ describe('To check', () => {
     expect(matchingPreset(ALL_TO_CHECK)).toBe('all')
     expect(matchingPreset(['unverified'])).toBeNull()
     expect(new Set(TO_CHECK_PRESETS.map(p => p.id)).size).toBe(TO_CHECK_PRESETS.length)
+  })
+
+  it('San Martinho (billed externally): priced by its external stay, flagged once only when none is entered', () => {
+    const sm = mkAccommodation({ id: 'sm', name: 'San Martinho', external_billing: true })
+    const own = mkAccommodation({ id: 'own', name: 'Own accommodation', guest_arranged: true })
+    const rooms = [mkRoom({ id: 'sm1', accommodation_id: 'sm', name: 'SM-1' }), mkRoom({ id: 'sm2', accommodation_id: 'sm', name: 'SM-2' }),
+      mkRoom({ id: 'o1', accommodation_id: 'own', name: 'Own' })]
+    const base = {
+      accommodations: [sm, own], rooms, roomRates: [],
+      bookings: [mkBooking({ id: 'a' }), mkBooking({ id: 'b' })],
+      bookingRooms: [mkBookingRoom({ booking_id: 'a', room_id: 'sm1' }), mkBookingRoom({ booking_id: 'b', room_id: 'sm1' }),
+        mkBookingRoom({ booking_id: 'b', room_id: 'sm2' }), mkBookingRoom({ booking_id: 'b', room_id: 'o1' })],
+      externalAccommodationBkgs: [mkExternalBooking({ booking_id: 'a', accommodation_id: 'sm' })],
+    }
+    const t = buildToCheck(mkData(base), TODAY)
+    expect(t.no_price.map(x => [x.booking.id, x.items])).toEqual([['b', ['Stay San Martinho (no stay entered)']]])
   })
 })

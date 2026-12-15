@@ -186,19 +186,33 @@ export function buildToCheck(data: SharedAccountingData, today: string): ToCheck
 
   // ── Services without a price ───────────────────────────────────────────
   // « Nobody said », never « free »: a room with no price snapshot and no base
-  // rate, a lesson whose rate resolves to null (0 typed on purpose is free and
+  // rate (an externally billed place: no external stay entered), a lesson
+  // whose rate resolves to null (0 typed on purpose is free and
   // is left alone), a rental at 0. Agency-billed ones are priced on the agency
   // line; a room paid to its owner is not ours to bill.
   const tierCtx = { tiers: data.priceTiers, allLessons: data.lessons, bookingParticipants: data.bookingParticipants }
   const no_price: UnpricedService[] = []
   for (const b of active) {
     const items: string[] = []
+    const externalDone = new Set<string>()
     for (const br of data.bookingRooms.filter(x => x.booking_id === b.id)) {
+      const room = data.rooms.find(r => r.id === br.room_id)
+      const acc = room ? data.accommodations.find(a => a.id === room.accommodation_id) : null
+      // A place arranged by the guest is not ours to bill. A place billed
+      // externally (San Martinho) is only a planning row: its price is the
+      // external STAY entered for it — missing only when no stay is entered
+      // (same rule as the nights counter, utils.ts « unpricedPlaces »).
+      if (acc?.guest_arranged) continue
+      if (acc?.external_billing) {
+        if (externalDone.has(acc.id)) continue
+        externalDone.add(acc.id)
+        const entered = data.externalAccommodationBkgs.some(e => e.booking_id === b.id && e.accommodation_id === acc.id)
+        if (!entered) items.push(`Stay ${acc.name} (no stay entered)`)
+        continue
+      }
       if (isRoomAgencyBilled(b.id, br.room_id, data) || isRoomPaidToOwner(b.id, br.room_id, data)) continue
       const snap = data.bookingRoomPrices.some(p => p.booking_id === b.id && p.room_id === br.room_id)
       if (snap || getRoomNightlyRate(b.id, br.room_id, data) > 0) continue
-      const room = data.rooms.find(r => r.id === br.room_id)
-      const acc = room ? data.accommodations.find(a => a.id === room.accommodation_id) : null
       items.push(`Room ${acc ? `${acc.name}/${room?.name}` : (room?.name ?? '?')}`)
     }
     for (const l of data.lessons.filter(x => x.booking_id === b.id)) {
