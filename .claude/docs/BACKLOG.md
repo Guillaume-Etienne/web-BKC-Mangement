@@ -11,6 +11,8 @@
 - Migration `2026-12-15b_payments_needs_review` : TEST ✅ (29) · **PROD ✅ 15/12** (67 paiements, 22 772 €) ; curl anon `[]` sans jeton sur les 2 bases.
 - ⚠️ Entre la migration et le push, l'ancien code crée encore des walk-ins « vérifiés » sans drapeau : après le push, **Claude** re-signale ceux créés le 15/12 et après (`needs_review = true` où `created_at >= '2026-12-15'` et `is_verified` et non réduction).
 - Pas fait (à rediscuter) : case « paiement sans Received by ».
+- **Suite 15/12 soir** : boutons de pré-sélection (`2c6fac6`, poussé, vu PROD ✅) ; San Martinho = séjour externe (`4b94290`, poussé) ; **traduit FR/EN/ES** (`data/i18n/toCheck.ts`) + **confirmer avec note / annuler sur TOUTES les listes** (paiement : Vérifier ↔ Dé-vérifier ; ancien : OK ↔ Annuler ; autres : Confirmer ↔ Annuler) — une ligne confirmée revient si son montant/contenu change (empreinte). Migration `2026-12-15c_to_check_confirmations` TEST ✅ / PROD ✅ (curl anon 42501 lecture + écriture, les 2 bases). Essayé sur TEST en local (Confirmer avec note, Annuler, OK/Annuler d'un ancien paiement : base remise à l'identique). **À pousser.**
+- 🔔 gui : #085 séjour San Martinho vendu 0 € — voulu ? · facture F&F #053 pas marquée envoyée.
 
 ## 📋 2026-12-15 — Palmeiras : vue Table lisible + regroupements « simplifiés pour le Palmeiras » (détail : PALMEIRAS_ACCOUNT.md § en tête)
 - Code : `14eafb9` (lignes alternées, loyer en rose, colonne Won, onglet Simplified) + `62244e5` regroupements — **poussés le 15/12** (`d5774af`, bundle Vercel vérifié), jamais vus à l'écran.

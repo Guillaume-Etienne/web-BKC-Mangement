@@ -69,8 +69,9 @@ export interface AccountingHandlers {
   addPayment:              (p: Payment)            => void
   updatePayment:           (p: Payment)            => void
   deletePayment:           (id: string)            => void
-  verifyPayment:           (id: string)            => void
-  markPaymentReviewed:     (id: string)            => void
+  setPaymentChecked:       (id: string, fields: { is_verified?: boolean; needs_review?: boolean }) => void
+  confirmToCheck:          (key: string, fingerprint: string | null, note: string | null) => void
+  unconfirmToCheck:        (key: string)           => void
   addBookingCharge:        (c: BookingCharge)      => void
   updateBookingCharge:     (c: BookingCharge)      => void
   deleteBookingCharge:     (id: string)            => void

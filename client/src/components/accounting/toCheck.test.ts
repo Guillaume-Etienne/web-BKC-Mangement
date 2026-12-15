@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildToCheck, countToCheck, ALL_TO_CHECK, DEFAULT_TO_CHECK, TO_CHECK_PRESETS, matchingPreset } from './toCheck'
+import { buildToCheck, countToCheck, applyConfirmations, ALL_TO_CHECK, DEFAULT_TO_CHECK, TO_CHECK_PRESETS, matchingPreset, type ToCheckConfirmation } from './toCheck'
 import {
   mkData, mkBooking, mkClient, mkLesson, mkLessonPrices, mkRental, mkPayment, mkAgency, mkAgencyLine,
   mkAgencyInvoice, mkAgencyRateItem, mkHouseSetup, mkBookingRoom, mkBookingRoomPrice, mkParticipant,
@@ -116,7 +116,8 @@ describe('To check', () => {
     })
     const t = buildToCheck(data, TODAY)
     expect(t.no_price).toHaveLength(1)
-    expect(t.no_price[0].items).toEqual(['Room H1/F', 'Lesson supervision 2h 03/11/2026', 'Rental 04/11/2026'])
+    expect(t.no_price[0].items).toEqual([
+      { what: 'room', name: 'H1/F' }, { what: 'lesson', name: 'supervision 2h 03/11/2026' }, { what: 'rental', name: '04/11/2026' }])
   })
 
   it('the counter adds up the lists ticked only', () => {
@@ -126,9 +127,10 @@ describe('To check', () => {
       payments: [mkPayment({ id: 'x', is_verified: false, amount: 10 })],
     })
     const t = buildToCheck(data, TODAY)
-    expect(countToCheck(t, ALL_TO_CHECK)).toBe(2)
-    expect(countToCheck(t, ['unverified'])).toBe(1)
-    expect(countToCheck(t, [])).toBe(0)
+    const v = applyConfirmations(t, [], data.payments)
+    expect(countToCheck(v, ALL_TO_CHECK)).toBe(2)
+    expect(countToCheck(v, ['unverified'])).toBe(1)
+    expect(countToCheck(v, [])).toBe(0)
   })
 
   it('presets: « Every day » by default, recognised whatever the order', () => {
@@ -152,6 +154,39 @@ describe('To check', () => {
       externalAccommodationBkgs: [mkExternalBooking({ booking_id: 'a', accommodation_id: 'sm' })],
     }
     const t = buildToCheck(mkData(base), TODAY)
-    expect(t.no_price.map(x => [x.booking.id, x.items])).toEqual([['b', ['Stay San Martinho (no stay entered)']]])
+    expect(t.no_price.map(x => [x.booking.id, x.items])).toEqual([['b', [{ what: 'stay', name: 'San Martinho' }]]])
+  })
+
+  it('confirmed by hand: leaves the counter while it still says the same, comes back when it changes', () => {
+    const data = mkData({
+      bookings: [mkBooking({ id: '11111111-1111-1111-1111-111111111111', check_out: '2026-12-09' })],
+      lessons: [mkLesson({ booking_id: '11111111-1111-1111-1111-111111111111' })], priceItems: mkLessonPrices(),
+    })
+    const conf = (fingerprint: string): ToCheckConfirmation =>
+      ({ key: 'left_owing:11111111-1111-1111-1111-111111111111', fingerprint, note: 'pays tomorrow', confirmed_at: '2026-12-15T10:00:00Z' })
+    const t = buildToCheck(data, TODAY)
+    const same = applyConfirmations(t, [conf('120.00')], [])
+    expect(same.left_owing.open).toEqual([])
+    expect(same.left_owing.confirmed[0].conf?.note).toBe('pays tomorrow')
+    expect(countToCheck(same, ['left_owing'])).toBe(0)
+    const changed = applyConfirmations(t, [conf('80.00')], [])
+    expect(changed.left_owing.open).toHaveLength(1)
+    expect(changed.left_owing.open[0].conf?.note).toBe('pays tomorrow')   // shown as « changed since »
+  })
+
+  it('payments verified or reviewed from the tab are listed as confirmed, for Undo', () => {
+    const payments = [
+      mkPayment({ id: 'v', is_verified: true }), mkPayment({ id: 'w', is_verified: true }),
+      mkPayment({ id: 'r', is_verified: true, needs_review: false }), mkPayment({ id: 'u', is_verified: false }),
+    ]
+    const confs: ToCheckConfirmation[] = [
+      { key: 'verify:v', fingerprint: null, note: 'seen on N26', confirmed_at: '2026-12-15T10:00:00Z' },
+      { key: 'review:r', fingerprint: null, note: null, confirmed_at: '2026-12-15T11:00:00Z' },
+      { key: 'verify:u', fingerprint: null, note: 'old', confirmed_at: '2026-12-14T11:00:00Z' },  // unverified since
+    ]
+    const v = applyConfirmations(buildToCheck(mkData({ payments }), TODAY), confs, payments)
+    expect(v.unverified.confirmed.map(r => r.item.id)).toEqual(['v'])
+    expect(v.unverified.open.map(r => [r.item.id, r.conf?.note])).toEqual([['u', 'old']])
+    expect(v.review.confirmed.map(r => r.item.id)).toEqual(['r'])
   })
 })

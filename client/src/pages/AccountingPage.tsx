@@ -27,7 +27,7 @@ import CashFlow             from '../components/accounting/CashFlow'
 import ExpensesTab          from '../components/accounting/ExpensesTab'
 import EventsTab            from '../components/accounting/EventsTab'
 import ToCheckTab           from '../components/accounting/ToCheckTab'
-import { buildToCheck, countToCheck, loadToCheckKinds, saveToCheckKinds, type ToCheckKind } from '../components/accounting/toCheck'
+import { buildToCheck, applyConfirmations, countToCheck, loadToCheckKinds, saveToCheckKinds, type ToCheckKind, type ToCheckConfirmation } from '../components/accounting/toCheck'
 import { todayISO } from '../utils/dates'
 import AgencyBillingTab     from '../components/accounting/AgencyBillingTab'
 import AssociatesTab        from '../components/accounting/AssociatesTab'
@@ -95,6 +95,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   const { data: bookingRooms }             = useBookingRooms()
   const { data: bookingRoomPricesData }    = useBookingRoomPrices()
   const { data: roomRates }                = useTable<RoomRate>('room_rates')
+  const { data: confirmationsData }        = useTable<ToCheckConfirmation>('to_check_confirmations')
   const { data: externalAccommodationBkgs }= useTable<ExternalAccommodationBooking>('external_accommodation_bookings')
   const { data: diningEvents }             = useTable<DiningEvent>('dining_events', { order: 'date', ascending: false })
   const { data: lessonsData }              = useLessons()
@@ -142,6 +143,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   const [bookingRoomPrices,  setBookingRoomPrices]  = useState<BookingRoomPrice[]>([])
   const [payments,           setPayments]           = useState<Payment[]>([])
   const [toCheckKinds,       setToCheckKinds]       = useState<ToCheckKind[]>(loadToCheckKinds)
+  const [confirmations,      setConfirmations]      = useState<ToCheckConfirmation[]>([])
   const [bookingCharges,     setBookingCharges]     = useState<BookingCharge[]>([])
   const [instructorDebts,    setInstructorDebts]    = useState<InstructorDebt[]>([])
   const [instructorPayments, setInstructorPayments] = useState<InstructorPayment[]>([])
@@ -162,6 +164,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   useEffect(() => setBookingRoomPrices(bookingRoomPricesData), [bookingRoomPricesData])
   useEffect(() => setEquipmentRentals(equipmentRentalsData),  [equipmentRentalsData])
   useEffect(() => setPayments(paymentsData),                   [paymentsData])
+  useEffect(() => setConfirmations(confirmationsData),         [confirmationsData])
   useEffect(() => setBookingCharges(bookingChargesData),       [bookingChargesData])
   useEffect(() => setActivityBookings(activityBookingsData),   [activityBookingsData])
   useEffect(() => setInstructorDebts(instructorDebtsData),     [instructorDebtsData])
@@ -232,7 +235,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   // from. Booking payments ask in BookingFinances, with the amount and date.
   // Accounting → To check: the lists, and which ones are ticked (remembered on
   // this device). The tab's counter adds up the ticked lists only.
-  const toCheck = buildToCheck(sharedData, todayISO())
+  const toCheck = applyConfirmations(buildToCheck(sharedData, todayISO()), confirmations, payments)
   const toCheckCount = countToCheck(toCheck, toCheckKinds)
   const setShownToCheck = (kinds: ToCheckKind[]) => { setToCheckKinds(kinds); saveToCheckKinds(kinds) }
 
@@ -343,19 +346,27 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
       persist(supabase.from('booking_charges').delete().eq('id', id),
         () => setBookingCharges(before), 'the extra deletion')
     },
-    verifyPayment: (id: string) => {
+    // Accounting → To check: verify / unverify a payment, or tick an old one as
+    // reviewed / back to review (Payment.needs_review). Both ways, always.
+    setPaymentChecked: (id: string, fields: { is_verified?: boolean; needs_review?: boolean }) => {
       const before = payments
-      setPayments(prev => prev.map(p => p.id === id ? { ...p, is_verified: true } : p))
-      persist(supabase.from('payments').update({ is_verified: true }).eq('id', id),
-        () => setPayments(before), 'the payment verification')
-    },
-    // « OK » on an old payment marked verified automatically (To check → Old
-    // payments to look at once). Only ever clears the flag: see Payment.needs_review.
-    markPaymentReviewed: (id: string) => {
-      const before = payments
-      setPayments(prev => prev.map(p => p.id === id ? { ...p, needs_review: false } : p))
-      persist(supabase.from('payments').update({ needs_review: false }).eq('id', id),
+      setPayments(prev => prev.map(p => p.id === id ? { ...p, ...fields } : p))
+      persist(supabase.from('payments').update(fields).eq('id', id),
         () => setPayments(before), 'the payment check')
+    },
+    // A line confirmed by hand, with its note (table to_check_confirmations).
+    confirmToCheck: (key: string, fingerprint: string | null, note: string | null) => {
+      const before = confirmations
+      const row: ToCheckConfirmation = { key, fingerprint, note, confirmed_at: new Date().toISOString() }
+      setConfirmations(prev => [...prev.filter(c => c.key !== key), row])
+      persist(supabase.from('to_check_confirmations').upsert(row),
+        () => setConfirmations(before), 'the confirmation')
+    },
+    unconfirmToCheck: (key: string) => {
+      const before = confirmations
+      setConfirmations(prev => prev.filter(c => c.key !== key))
+      persist(supabase.from('to_check_confirmations').delete().eq('key', key),
+        () => setConfirmations(before), 'the confirmation')
     },
 
     addInstructorDebt: (d: InstructorDebt) => {
@@ -772,7 +783,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
         {tab === 'cashflow'    && <CashFlow            data={sharedData} />}
         {tab === 'expenses'    && <ExpensesTab         data={sharedData} handlers={handlers} />}
         {tab === 'events'      && <EventsTab           data={sharedData} />}
-        {tab === 'unverified'  && <ToCheckTab          data={sharedData} handlers={handlers} lists={toCheck}
+        {tab === 'unverified'  && <ToCheckTab          data={sharedData} handlers={handlers} view={toCheck}
                                     shown={toCheckKinds} onShownChange={setShownToCheck}
                                     onOpenBooking={id => { setFocusBookingId(id); setTab('bookings') }} />}
       </div>

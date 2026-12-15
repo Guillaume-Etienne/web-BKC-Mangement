@@ -27,52 +27,30 @@ export type ToCheckKind =
   | 'soon_no_payment'   // here now or arriving within a week, nothing paid yet
   | 'no_price'          // a room, lesson or rental nobody priced: the bill is too low
 
-/** In screen order. `label` is the checkbox, `hint` its tooltip. */
-export const TO_CHECK_KINDS: { kind: ToCheckKind; label: string; hint: string }[] = [
-  { kind: 'unverified',        label: 'Payments to verify',
-    hint: 'Recorded but not yet checked against the cash or the bank account' },
-  { kind: 'review',            label: 'Old payments to look at once',
-    hint: 'Recorded before 15/12/2026 and marked verified automatically: nobody really checked them' },
-  { kind: 'left_owing',        label: 'Left without paying everything',
-    hint: 'The stay or the walk-in is over (or ends today) and a balance is still due' },
-  { kind: 'soon_no_payment',   label: 'Here soon, nothing paid',
-    hint: 'A stay under way or starting within 7 days, with a balance and no payment at all' },
-  { kind: 'agency_uninvoiced', label: 'Not invoiced to the agency yet',
-    hint: 'Services the agency owes us that are on no invoice' },
-  { kind: 'agency_unpaid',     label: 'Agency invoices not paid',
-    hint: 'Invoices drawn up for an agency and not marked paid' },
-  { kind: 'no_price',          label: 'Services without a price',
-    hint: 'A room, lesson or rental with no price: the guest is billed nothing for it' },
+/** In screen order. Their words (checkbox + tooltip) are in data/i18n/toCheck.ts:
+ *  `k_<kind>` and `k_<kind>_hint`. */
+export const ALL_TO_CHECK: ToCheckKind[] = [
+  'unverified', 'review', 'left_owing', 'soon_no_payment', 'agency_uninvoiced', 'agency_unpaid', 'no_price',
 ]
-
-export const ALL_TO_CHECK: ToCheckKind[] = TO_CHECK_KINDS.map(k => k.kind)
 
 /** One-click selections (gui, 2026-12-15: « c'est un peu le bordel… des boutons
  *  pour pré-sélectionner ce qu'on utilisera le plus »). The checkboxes stay,
  *  folded under « Choose… », for anything else. */
-export const TO_CHECK_PRESETS: { id: string; label: string; hint: string; kinds: ToCheckKind[] }[] = [
-  { id: 'daily',    label: '📅 Every day',
-    hint: 'Payments to verify, guests gone with a balance, stays soon with nothing paid',
-    kinds: ['unverified', 'left_owing', 'soon_no_payment'] },
-  { id: 'owed',     label: '💶 Owed to us',
-    hint: 'Everything guests and agencies still owe us',
-    kinds: ['left_owing', 'soon_no_payment', 'agency_uninvoiced', 'agency_unpaid'] },
-  { id: 'payments', label: '✓ Payments',
-    hint: 'Payments to verify, and the old ones to look at once',
-    kinds: ['unverified', 'review'] },
-  { id: 'agencies', label: '🤝 Agencies',
-    hint: 'Not invoiced yet, and invoices not paid',
-    kinds: ['agency_uninvoiced', 'agency_unpaid'] },
-  { id: 'all',      label: 'Everything',
-    hint: 'All the lists',
-    kinds: ALL_TO_CHECK },
+export type ToCheckPreset = 'daily' | 'owed' | 'payments' | 'agencies' | 'all'
+/** Their words are `p_<id>` and `p_<id>_hint` in data/i18n/toCheck.ts. */
+export const TO_CHECK_PRESETS: { id: ToCheckPreset; kinds: ToCheckKind[] }[] = [
+  { id: 'daily',    kinds: ['unverified', 'left_owing', 'soon_no_payment'] },
+  { id: 'owed',     kinds: ['left_owing', 'soon_no_payment', 'agency_uninvoiced', 'agency_unpaid'] },
+  { id: 'payments', kinds: ['unverified', 'review'] },
+  { id: 'agencies', kinds: ['agency_uninvoiced', 'agency_unpaid'] },
+  { id: 'all',      kinds: ALL_TO_CHECK },
 ]
 
 /** Shown when nothing was ever chosen: the « Every day » preset. */
 export const DEFAULT_TO_CHECK: ToCheckKind[] = TO_CHECK_PRESETS[0].kinds
 
 /** The preset these ticked lists are exactly, if any (order does not matter). */
-export function matchingPreset(kinds: ToCheckKind[]): string | null {
+export function matchingPreset(kinds: ToCheckKind[]): ToCheckPreset | null {
   const key = (ks: ToCheckKind[]) => [...ks].sort().join(',')
   return TO_CHECK_PRESETS.find(p => key(p.kinds) === key(kinds))?.id ?? null
 }
@@ -107,7 +85,13 @@ export interface AgencyInvoiceUnpaid {
 export interface UnpricedService {
   booking: Booking
   client: string
-  items: string[]    // « Room H3/F », « Lesson private 2h 12/12/2026 », « Rental 14/12/2026 »
+  items: UnpricedItem[]
+}
+
+/** What has no price; `name` is shown after the translated word (np_<what>). */
+export interface UnpricedItem {
+  what: 'room' | 'lesson' | 'rental' | 'stay'
+  name: string       // « H3/F », « private 2h 12/12/2026 », « 14/12/2026 », « San Martinho »
 }
 
 export interface ToCheckLists {
@@ -193,7 +177,7 @@ export function buildToCheck(data: SharedAccountingData, today: string): ToCheck
   const tierCtx = { tiers: data.priceTiers, allLessons: data.lessons, bookingParticipants: data.bookingParticipants }
   const no_price: UnpricedService[] = []
   for (const b of active) {
-    const items: string[] = []
+    const items: UnpricedItem[] = []
     const externalDone = new Set<string>()
     for (const br of data.bookingRooms.filter(x => x.booking_id === b.id)) {
       const room = data.rooms.find(r => r.id === br.room_id)
@@ -207,21 +191,21 @@ export function buildToCheck(data: SharedAccountingData, today: string): ToCheck
         if (externalDone.has(acc.id)) continue
         externalDone.add(acc.id)
         const entered = data.externalAccommodationBkgs.some(e => e.booking_id === b.id && e.accommodation_id === acc.id)
-        if (!entered) items.push(`Stay ${acc.name} (no stay entered)`)
+        if (!entered) items.push({ what: 'stay', name: acc.name })
         continue
       }
       if (isRoomAgencyBilled(b.id, br.room_id, data) || isRoomPaidToOwner(b.id, br.room_id, data)) continue
       const snap = data.bookingRoomPrices.some(p => p.booking_id === b.id && p.room_id === br.room_id)
       if (snap || getRoomNightlyRate(b.id, br.room_id, data) > 0) continue
-      items.push(`Room ${acc ? `${acc.name}/${room?.name}` : (room?.name ?? '?')}`)
+      items.push({ what: 'room', name: acc ? `${acc.name}/${room?.name}` : (room?.name ?? '?') })
     }
     for (const l of data.lessons.filter(x => x.booking_id === b.id)) {
       if (isAgencyBilled(l) || resolveLessonRate(l, data.priceItems, tierCtx) !== null) continue
-      items.push(`Lesson ${l.type} ${l.duration_hours}h ${fmtDate(l.date)}`)
+      items.push({ what: 'lesson', name: `${l.type} ${l.duration_hours}h ${fmtDate(l.date)}` })
     }
     for (const r of data.equipmentRentals.filter(x => x.booking_id === b.id)) {
       if (isAgencyBilled(r) || r.price > 0) continue
-      items.push(`Rental ${fmtDate(r.date)}`)
+      items.push({ what: 'rental', name: fmtDate(r.date) })
     }
     if (items.length) no_price.push({ booking: b, client: clientName(b, data), items })
   }
@@ -230,9 +214,94 @@ export function buildToCheck(data: SharedAccountingData, today: string): ToCheck
   return { unverified, review, left_owing, soon_no_payment, agency_uninvoiced, agency_unpaid, no_price }
 }
 
-/** The tab's counter: one per line, over the lists ticked. */
-export function countToCheck(lists: ToCheckLists, shown: ToCheckKind[]): number {
-  return shown.reduce((n, k) => n + lists[k].length, 0)
+// ── Confirmed by hand (2026-12-15c) ──────────────────────────────────────
+// gui: « checker "confirmé" avec notes possible, et dé-vérifier dans tous les
+// cas ». A line that is normal (paying tomorrow, a 0 on purpose) is confirmed,
+// with an optional note, and leaves the counter; Undo brings it back. A
+// payment verified from the tab gets one too, so its note is kept and it can be
+// unverified from there. Table `to_check_confirmations`, see the migration.
+
+export interface ToCheckConfirmation {
+  key: string                 // « <kind>:<uuid> », see confirmationKey
+  fingerprint: string | null  // what was confirmed: if it changes, the line comes back
+  note: string | null
+  confirmed_at: string
+}
+
+/** What a confirmation is filed under. Payments use « verify » for the first
+ *  list (the payment itself carries is_verified) and « review » for the old ones. */
+export function confirmationKey(kind: ToCheckKind, id: string): string {
+  return `${kind === 'unverified' ? 'verify' : kind}:${id}`
+}
+
+type Item<K extends ToCheckKind> = ToCheckLists[K][number]
+
+/** The id a line is confirmed by, and what it says at that moment. */
+export function itemId(kind: ToCheckKind, item: Item<ToCheckKind>): string {
+  switch (kind) {
+    case 'unverified': case 'review': return (item as Payment).id
+    case 'left_owing': case 'soon_no_payment': return (item as BookingBalance).booking.id
+    case 'agency_uninvoiced': return (item as AgencyBookingToInvoice).bookingId
+    case 'agency_unpaid': return (item as AgencyInvoiceUnpaid).invoice.id
+    case 'no_price': return (item as UnpricedService).booking.id
+  }
+}
+
+export function itemFingerprint(kind: ToCheckKind, item: Item<ToCheckKind>): string | null {
+  switch (kind) {
+    case 'unverified': case 'review': return null   // the payment's own flag says it
+    case 'left_owing': case 'soon_no_payment': return (item as BookingBalance).due.toFixed(2)
+    case 'agency_uninvoiced': { const x = item as AgencyBookingToInvoice; return `${x.lines}|${x.net.toFixed(2)}` }
+    case 'agency_unpaid': return (item as AgencyInvoiceUnpaid).net.toFixed(2)
+    case 'no_price': return (item as UnpricedService).items.map(i => `${i.what}:${i.name}`).join('|')
+  }
+}
+
+export interface ToCheckRow<T> {
+  key: string
+  fingerprint: string | null
+  item: T
+  /** The confirmation on file: on an open row, one that no longer matches. */
+  conf: ToCheckConfirmation | null
+}
+
+export type ToCheckView = { [K in ToCheckKind]: { open: ToCheckRow<Item<K>>[]; confirmed: ToCheckRow<Item<K>>[] } }
+
+/** Splits every list into what is still to look at and what was confirmed.
+ *  Payments: open = the lists as built; confirmed = the payments the tab
+ *  verified (or reviewed) that still are. Other lists: a line is confirmed
+ *  while its confirmation's fingerprint still matches. */
+export function applyConfirmations(lists: ToCheckLists, confirmations: ToCheckConfirmation[], payments: Payment[]): ToCheckView {
+  const byKey = new Map(confirmations.map(c => [c.key, c]))
+  const row = <K extends ToCheckKind>(kind: K, item: Item<K>): ToCheckRow<Item<K>> => {
+    const key = confirmationKey(kind, itemId(kind, item))
+    return { key, fingerprint: itemFingerprint(kind, item), item, conf: byKey.get(key) ?? null }
+  }
+  const split = <K extends ToCheckKind>(kind: K) => {
+    const rows = (lists[kind] as Item<K>[]).map(i => row(kind, i))
+    return {
+      open: rows.filter(r => !r.conf || r.conf.fingerprint !== r.fingerprint),
+      confirmed: rows.filter(r => r.conf && r.conf.fingerprint === r.fingerprint),
+    }
+  }
+  const byDateDesc = (a: ToCheckRow<Payment>, b: ToCheckRow<Payment>) => (b.conf?.confirmed_at ?? '').localeCompare(a.conf?.confirmed_at ?? '')
+  const paymentsConfirmed = (kind: 'unverified' | 'review', stillDone: (p: Payment) => boolean) =>
+    payments.filter(p => !p.is_discount && stillDone(p) && byKey.has(confirmationKey(kind, p.id)))
+      .map(p => row(kind, p)).sort(byDateDesc)
+  return {
+    unverified: { open: lists.unverified.map(p => row('unverified', p)), confirmed: paymentsConfirmed('unverified', p => p.is_verified) },
+    review: { open: lists.review.map(p => row('review', p)), confirmed: paymentsConfirmed('review', p => p.needs_review !== true) },
+    left_owing: split('left_owing'),
+    soon_no_payment: split('soon_no_payment'),
+    agency_uninvoiced: split('agency_uninvoiced'),
+    agency_unpaid: split('agency_unpaid'),
+    no_price: split('no_price'),
+  }
+}
+
+/** The tab's counter: one per line still to look at, over the lists ticked. */
+export function countToCheck(view: ToCheckView, shown: ToCheckKind[]): number {
+  return shown.reduce((n, k) => n + view[k].open.length, 0)
 }
 
 // ── The ticked lists, remembered on this device ──────────────────────────

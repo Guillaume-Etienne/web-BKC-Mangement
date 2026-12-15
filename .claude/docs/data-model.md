@@ -718,6 +718,7 @@ File d'attente des soumissions du formulaire public (`BookingFormPage`). Anon **
 | notes | string \| null | |
 > Auto-création : le champ « Amount already paid » de l'étape 6 (pré-rempli avec la somme des `payments`) → insert Payment de la différence (`method:'transfer'`, `is_verified:false`). Ce champ n'est plus stocké : `bookings.amount_paid` supprimée (2026-10-19d).
 > Discounts : positif, `is_discount:true`. Réduit outstanding (Total − Paid).
+> **Compta → À vérifier** (2026-12-15c) : une ligne confirmée à la main vit dans `to_check_confirmations` (clé « <liste>:<uuid> », note facultative, empreinte = ce qui a été confirmé : si ça change, la ligne revient). Vérifier / dé-vérifier un paiement depuis l'onglet y laisse aussi une ligne `verify:<payment_id>`.
 
 ### `booking_charges` → `BookingCharge` (2026-10-18)
 « Extras » : un dû saisi à la main, l'inverse d'un discount (nuit imprévue dans une maison, casse, boissons).
