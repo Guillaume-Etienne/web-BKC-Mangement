@@ -62,7 +62,7 @@ describe('PalmeirasLedger', () => {
     expect(html).toContain('10,000 MZN')            // direct stay: 2 × 5 000 won → 1 500 owed to BKC
     expect(html).toContain('1,500 MZN')
     expect(html).toContain('22,000 MZN')            // October total won
-    expect(html).toContain('bg-rose-50')            // the house rent
+    expect(html).toContain('bg-orange-50')          // the house rent
     expect(html).toContain('bg-gray-50 dark:bg-gray-800/40')  // one row in two
   })
 

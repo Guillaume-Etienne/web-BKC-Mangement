@@ -384,7 +384,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
     const p = rentPeriod(r.month)
     lines.push({
       key: `rent-${r.month}`, date: p.start, kind: 'rent', provisional: false,
-      title: `House rent ${fmtDate(p.start)} → ${fmtDate(p.end)}`,
+      title: `Rent of BKC's house, ${fmtDate(p.start)} → ${fmtDate(p.end)}`,
       detail: r.amount_mzn ? fmtMznExact(r.amount_mzn) : '',
       toUs: 0, toPalmeiras: r2(r.amount), mzn: r.amount_mzn ?? null,
       settledOn: r.settled_on ?? rentPayment(input, r.month)?.date ?? null, ref: r.ref,
@@ -623,7 +623,7 @@ export function buildLedger(st: Statement): { months: LedgerMonth[]; upcoming: L
       title: !s.amount && s.lines
         ? 'Offset — the settled lines cancel out'
         : s.rent_month
-        ? `House rent paid (${fmtDate(rentPeriod(s.rent_month).start)} → ${fmtDate(rentPeriod(s.rent_month).end)})`
+        ? `Rent of BKC's house paid (${fmtDate(rentPeriod(s.rent_month).start)} → ${fmtDate(rentPeriod(s.rent_month).end)})`
         : s.direction === 'us_to_palmeiras' ? 'Payment BKC → the Palmeiras' : 'Payment the Palmeiras → BKC',
       detail: [s.method, s.lines ? `settles ${s.lines} line${s.lines > 1 ? 's' : ''}` : null].filter(Boolean).join(' · '),
       toUs: s.direction === 'palmeiras_to_us' ? -s.amount : 0,

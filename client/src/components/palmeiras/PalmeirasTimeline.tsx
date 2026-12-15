@@ -260,7 +260,7 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
           {!onlyBungalow && <>
           <div className="flex border-b border-gray-200 dark:border-gray-800">
             <div className={`${label} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
-              <span className="truncate">🏠 House rent</span>
+              <span className="truncate" title="Monthly rent of the house BKC rents from the Palmeiras">🏠 BKC's house</span>
             </div>
             <div className="relative shrink-0" style={{ width: totalDays * CELL_W, height: 44 }}>
               <div className="absolute inset-0 flex">
@@ -287,27 +287,27 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
                   : ''
                 return rent ? (
                   <div key={m} style={style}
-                    title={`House rent ${period}: ${rentText}${paid ? ` — paid on ${fmtDate(paid.date)}${paid.method ? ` (${paid.method})` : ''}` : ' — owed to the Palmeiras'}`}
+                    title={`Rent of BKC's house ${period}: ${rentText}${paid ? ` — paid on ${fmtDate(paid.date)}${paid.method ? ` (${paid.method})` : ''}` : ' — owed to the Palmeiras'}`}
                     className={`absolute top-1.5 h-8 rounded-md text-white text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden
-                      ${paid ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-rose-400 dark:bg-rose-600'}`}>
+                      ${paid ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-orange-500 dark:bg-orange-600'}`}>
                     <span className="truncate">
-                      <span className="font-semibold">Rent {period}</span> · {rentText}
+                      <span className="font-semibold">Rent of BKC's house {period}</span> · {rentText}
                       {paid && <span className="font-semibold"> · ✓ Paid {fmtDate(paid.date)}</span>}
                     </span>
                     {!paid && onPayRent && (
                       <button onClick={() => onPayRent(m, rent.amount, rent.amount_mzn ?? null)}
-                        className="shrink-0 px-2 py-0.5 rounded bg-white/90 text-rose-700 font-medium hover:bg-white">
+                        className="shrink-0 px-2 py-0.5 rounded bg-white/90 text-orange-700 font-medium hover:bg-white">
                         Mark paid
                       </button>
                     )}
                   </div>
                 ) : (
                   <div key={m} style={style}
-                    className="absolute top-1.5 h-8 rounded-md border-2 border-dashed border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden">
-                    <span className="truncate">Rent {period} not recorded yet</span>
+                    className="absolute top-1.5 h-8 rounded-md border-2 border-dashed border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300 text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden">
+                    <span className="truncate">Rent of BKC's house {period} not recorded yet</span>
                     {onAddRent && (
                       <button onClick={() => onAddRent(m)}
-                        className="shrink-0 px-2 py-0.5 rounded bg-rose-600 text-white font-medium hover:bg-rose-700">
+                        className="shrink-0 px-2 py-0.5 rounded bg-orange-600 text-white font-medium hover:bg-orange-700">
                         + {defaultRentMzn ? `${defaultRentMzn.toLocaleString('en-US')} MZN` : 'Add'}
                       </button>
                     )}

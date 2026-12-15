@@ -23,7 +23,7 @@ export const KIND_BADGE: Record<LedgerKind, { label: string; cls: string }> = {
   stay_ours:   { label: 'Booked & paid via BKC', cls: 'bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-300' },
   stay_direct: { label: 'Paid to the Palmeiras', cls: 'bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300' },
   adjustment:  { label: 'Adjustment',            cls: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300' },
-  rent:        { label: 'Rent',                  cls: 'bg-rose-100 dark:bg-rose-900/30 text-rose-800 dark:text-rose-300' },
+  rent:        { label: "🏠 BKC's house",         cls: 'bg-orange-500 dark:bg-orange-600 text-white font-semibold' },
   card:        { label: 'Card terminal',         cls: 'bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-300' },
   entry:       { label: 'Other',                 cls: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300' },
   settlement:  { label: 'Payment',               cls: 'bg-emerald-600 text-white' },
@@ -129,11 +129,11 @@ function Row({ r, muted, striped, action, showEur, internals, groupNote }: { r: 
   // stand out (a payment, the rent of our house), then one row in two.
   const bg = internal?.noPrice ? 'bg-red-50/60 dark:bg-red-950/20'
     : r.kind === 'settlement' ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
-    : r.kind === 'rent' ? 'bg-rose-50 dark:bg-rose-950/30'
+    : r.kind === 'rent' ? 'bg-orange-50 dark:bg-orange-950/30'
     : striped ? 'bg-gray-50 dark:bg-gray-800/40' : ''
   return (
     <tr className={`border-b border-gray-100 dark:border-gray-800 align-top ${muted ? 'opacity-60' : ''} ${bg}`}>
-      <td className={`px-3 py-2 tabular-nums whitespace-nowrap text-gray-600 dark:text-gray-400 ${r.kind === 'rent' ? 'border-l-4 border-rose-400 dark:border-rose-600' : ''}`}>{fmtDate(r.date)}</td>
+      <td className={`px-3 py-2 tabular-nums whitespace-nowrap text-gray-600 dark:text-gray-400 ${r.kind === 'rent' ? 'border-l-4 border-orange-500 dark:border-orange-600' : ''}`}>{fmtDate(r.date)}</td>
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`px-1.5 py-0.5 rounded text-[11px] ${b.cls}`}>{b.label}</span>
@@ -229,7 +229,7 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
         </table>
       </div>
       <p className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border-t border-gray-100 dark:border-gray-800">
-        Won: what each stay brought the Palmeiras at their price, before the {PALMEIRAS_COMMISSION_PCT}% commission. Rows in pink: the rent of the house BKC rents from the Palmeiras.
+        Won: what each stay brought the Palmeiras at their price, before the {PALMEIRAS_COMMISSION_PCT}% commission. Rows in orange: the monthly rent of the house BKC rents from the Palmeiras.
         {' '}Balance above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras. A payment reduces the side it settles (shown with −).
         {rate && <> Amounts in meticals. Marked ≈: recorded in euros, converted at the rate of its date.</>}
         {showEur && rate && <> Euro amounts are equivalents at the rate of each line's date (today 1 € = {rate.toLocaleString('en-US')} MZN).</>}

@@ -95,6 +95,6 @@ describe('PalmeirasTimeline — rent paid', () => {
   it('the payment cancels the rent in the balance and is named in the ledger', () => {
     expect(st.balance).toBeCloseTo(buildStatement(input, '2026-10-30').balance + 138.89, 2)
     const rows = buildLedger(st).months.flatMap(m => m.rows)
-    expect(rows.find(r => r.kind === 'settlement')?.title).toBe('House rent paid (15/10/2026 → 15/11/2026)')
+    expect(rows.find(r => r.kind === 'settlement')?.title).toBe("Rent of BKC's house paid (15/10/2026 → 15/11/2026)")
   })
 })

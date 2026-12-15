@@ -112,7 +112,7 @@ describe('rent from the 15th to the 15th', () => {
     const before = buildStatement({ ...empty, rents }, '2026-10-14')
     const after  = buildStatement({ ...empty, rents }, '2026-10-15')
     expect(before.balance).toBe(0)
-    expect(before.upcoming[0].title).toBe('House rent 15/10/2026 → 15/11/2026')
+    expect(before.upcoming[0].title).toBe("Rent of BKC's house, 15/10/2026 → 15/11/2026")
     expect(after.balance).toBe(-140)
   })
   it('crosses the year end', () => {
