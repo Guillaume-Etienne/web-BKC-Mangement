@@ -4,6 +4,15 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🔔 2026-12-15 — Panneau de prix du centre (physique) : encore à **5 €/jour** pour le center access, le tarif est **7 €/jour** → à mettre à jour (gui, **à rappeler**)
+
+## 🏷️ 2026-12-15 — Remise « pour une personne » dans le détail par guest (code commité, **à pousser**, jamais vu à l'écran)
+- gui : #92 Magdalena + Nicole ont chacune une remise de 120 € (4 nuits de B1 payées au Palmeiras × 30 €/pers/nuit) ; elle devait apparaître sur la carte de chacune. Lève la limite « remises au niveau de la résa » (option A du 15/11) **seulement pour une remise qui nomme une personne** — les autres restent au niveau de la résa.
+- Migration `2026-12-15d_payments_participant` (`payments.participant_id` nullable, FK `booking_participants` ON DELETE SET NULL) : **TEST ✅ + PROD ✅ 15/12** (additive, l'ancien bundle n'est pas touché).
+- Code : `personDiscountItems()` (`utils/perPersonSplit.ts`, catégorie `discounts` en dernier) → carte de la personne en négatif ; `expectedTotal` = total + ces remises (le contrôle « les parts font… » reste juste) ; formulaire de remise : liste « Pour qui » (≥ 2 voyageurs) + pastille « → Prénom » dans la liste des paiements ; page client : `participant_id` ajouté au select, libellé `discounts`. Le journal « Day by day » ne les voit pas (volontaire). Tests : `perPersonSplit.test.ts`.
+- PROD : #92 = 2 remises de 120 € (Magdalena `aec5689d…`, Nicole `956a7a3e…`), à la place de la remise unique de 240 €. Tant que le code n'est pas poussé, l'ancien écran les affiche comme 2 remises de résa (total inchangé : reste à payer 318 €).
+- Même jour : #92/#100 = **5 nuits payées au Palmeiras (20 000 MZN), pas 4** → ligne libre 16 000, regroupement 3 000 / 3 400, on leur doit 400 MZN (et non 4 400) ; taxi commun du 16/12 : 130 € sur #90 + 60 € (extra) sur #92.
+
 ## ✅ 2026-12-15 — Compta → À vérifier : cases à cocher + nouvelles listes (code commité, **à pousser**, jamais vu à l'écran)
 - Demande gui : choisir ce qui apparaît ; « si pas de paiement, des trucs à vérifier non ? » (#078 Brachya : parti le 09/12, aucun paiement saisi → invisible avant).
 - Listes (`components/accounting/toCheck.ts`, testées) : paiements à vérifier · anciens paiements à revoir une fois · partis sans tout payer (walk-in = son jour) · ici bientôt (≤ 7 j) sans aucun paiement · pas encore facturé à l'agence · factures agence non payées · prestations sans prix (chambre sans prix ni tarif de base, cours sans tarif, location à 0 ; un 0 tapé exprès n'est PAS signalé). Cases mémorisées sur l'appareil (`bkc_to_check_kinds`), compteur de l'onglet = listes cochées.

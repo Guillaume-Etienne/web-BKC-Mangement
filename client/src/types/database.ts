@@ -1044,6 +1044,9 @@ export interface Payment {
    *  cleared by « OK » in Accounting → To check. Nothing else ever sets it — new
    *  payments start unverified instead. Absent before that migration. */
   needs_review?: boolean
+  /** Discount only: the traveller it is for, shown on their card in the per-guest
+   *  breakdown. null/absent = the whole booking. Absent before the 2026-12-15d migration. */
+  participant_id?: string | null
 }
 
 /** What an extra line is filed under. `accommodation` means the quantity is

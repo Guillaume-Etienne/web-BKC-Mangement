@@ -11,16 +11,20 @@
 //     traveller ↔ trip link exists);
 //   · cents never get lost: an amount that does not divide evenly gives its
 //     spare cents one by one, rotating, so nobody systematically pays them.
-// Payments and discounts stay at the booking level (gui: option A) — this is
-// each person's share of what was BILLED, not of what is left to pay.
+// Payments stay at the booking level (gui: option A) — this is each person's
+// share of what was BILLED, not of what is left to pay. A DISCOUNT is the one
+// exception, and only when it names a traveller (payments.participant_id, gui
+// 2026-12-15): it comes in as a negative 'discounts' item for that person, so
+// "Magdalena −€120" shows on her card. A discount naming nobody stays at the
+// booking level and is left out of the shares.
 
 export type SplitCategory =
   | 'accommodation' | 'lessons' | 'rentals' | 'taxis'
-  | 'dining' | 'activities' | 'center_access' | 'extras'
+  | 'dining' | 'activities' | 'center_access' | 'extras' | 'discounts'
 
 /** Display order of the categories inside a person's card. */
 export const SPLIT_CATEGORY_ORDER: readonly SplitCategory[] = [
-  'accommodation', 'lessons', 'rentals', 'taxis', 'dining', 'activities', 'center_access', 'extras',
+  'accommodation', 'lessons', 'rentals', 'taxis', 'dining', 'activities', 'center_access', 'extras', 'discounts',
 ]
 
 /** What the per-guest breakdown showed before 2026-11-15 — the switch's
@@ -111,6 +115,24 @@ function sortLines(lines: SplitLine[]): SplitLine[] {
     rank(a.category) - rank(b.category)
     || (a.date ?? '').localeCompare(b.date ?? '')
     || a.label.localeCompare(b.label))
+}
+
+/** The discounts that name one of the booking's travellers, as negative items —
+ *  hand them to splitPerPerson next to the bill's items. A discount naming nobody
+ *  (or someone no longer on the booking) is left out: it stays at the booking level.
+ *  `fallbackLabel` is used when the discount has no reason typed. */
+export function personDiscountItems(
+  payments: readonly { is_discount: boolean; participant_id?: string | null; amount: number; date: string; notes: string | null }[],
+  participantIds: readonly string[],
+  fallbackLabel: string,
+): SplitItem[] {
+  const known = new Set(participantIds)
+  return payments
+    .filter(p => p.is_discount && p.participant_id && known.has(p.participant_id) && p.amount !== 0)
+    .map(p => ({
+      category: 'discounts' as const, date: p.date, label: p.notes?.trim() || fallbackLabel,
+      amount: -p.amount, beneficiaries: [p.participant_id as string],
+    }))
 }
 
 /** The switch: "Whole stay" keeps everything; "Activities only" keeps what the

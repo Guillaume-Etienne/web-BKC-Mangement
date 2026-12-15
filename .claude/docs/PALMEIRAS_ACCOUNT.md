@@ -9,10 +9,10 @@ Séjours seulement (le loyer n'y est pas — gui à trancher s'il le veut). Tota
 Onglet admin **👁 Simplified** (3ᵉ bouton à côté de Timeline / Table) = le tableau **exactement comme le voit le Palmeiras** (sans Billed/Margin, sans actions).
 
 **Pourquoi les regroupements** (gui, 15/12) : un cas réel illisible pour eux. #92/#100 : la cliente a payé au Palmeiras
-4 nuits de B1 (16 000 MZN), n'en a utilisé qu'une ; les 3 autres ont servi au B4 de #90, vendu par nous 5 nuits.
-Relevé = 3 lignes qui se compensent (#100 commission 600 · ligne libre +12 000 · #90 −17 000 → on leur doit 4 400).
-gui : « pour nous à garder comme ça », mais eux lisent **2 lignes** : « 4 nuits payées chez vous (B1 puis B4) → 2 400 à BKC,
-Won 16 000 » et « B4 : 2 nuits de plus par BKC → 6 800 au Palmeiras, Won 8 000 ». Même solde, 4 400.
+5 nuits de B1 (20 000 MZN, corrigé le 15/12 : c'était 4 par erreur), n'en a utilisé qu'une ; les 4 autres ont servi au B4 de #90, vendu par nous 5 nuits.
+Relevé = 3 lignes qui se compensent (#100 commission 600 · ligne libre +16 000 · #90 −17 000 → on leur doit 400).
+gui : « pour nous à garder comme ça », mais eux lisent **2 lignes** : « 5 nuits payées chez vous (B1 puis B4) → 3 000 à BKC,
+Won 20 000 » et « B4 : 1 nuit de plus par BKC → 3 400 au Palmeiras, Won 4 000 ». Même solde, 400 (corrigé le 15/12, base 4 nuits → 5).
 
 **Mécanisme (réutilisable, saisi par Claude en SQL — pas de formulaire, décision gui « clairement par toi »)** :
 - `palmeiras_line_groups` (note interne : pourquoi — jamais envoyée) → `palmeiras_line_group_refs` (les vraies lignes

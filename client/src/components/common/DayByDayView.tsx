@@ -25,7 +25,7 @@ export interface DayByDayLabels {
 
 const ICON: Record<SplitCategory, string> = {
   accommodation: '🛏️', lessons: '🏄', rentals: '🎿', taxis: '🚕',
-  dining: '🍽️', activities: '🎯', center_access: '🏖️', extras: '➕',
+  dining: '🍽️', activities: '🎯', center_access: '🏖️', extras: '➕', discounts: '🏷️',
 }
 
 interface Props {

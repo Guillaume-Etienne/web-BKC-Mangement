@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  splitPerPerson, filterSplit, groupByCategory, splitSum, splitMismatch, shareFraction,
+  splitPerPerson, filterSplit, groupByCategory, splitSum, splitMismatch, shareFraction, personDiscountItems,
   type SplitItem,
 } from './perPersonSplit'
 
@@ -131,5 +131,46 @@ describe('shareFraction', () => {
     expect(shareFraction(2)).toBe('½')
     expect(shareFraction(3)).toBe('⅓')
     expect(shareFraction(7)).toBe('1/7')
+  })
+})
+
+describe('personDiscountItems (a discount "for" a traveller)', () => {
+  const pay = (over: Partial<Parameters<typeof personDiscountItems>[0][number]>) =>
+    ({ is_discount: true, participant_id: 'a', amount: 120, date: '2026-12-15', notes: 'Nights already paid', ...over })
+
+  it('lowers that traveller\'s own share, and the shares still add up to total − those discounts', () => {
+    const bill = [item({ category: 'accommodation', amount: 300 })] // shared 150 / 150
+    const discounts = personDiscountItems([pay({ participant_id: 'a' }), pay({ participant_id: 'b' })], ['a', 'b'], 'Discount')
+    const s = splitPerPerson(['a', 'b'], [...bill, ...discounts])
+    expect(totalOf(s, 'a')).toBe(30)
+    expect(totalOf(s, 'b')).toBe(30)
+    expect(splitMismatch(s, 300 - 240)).toBe(false)
+    expect(s[0].lines.find(l => l.category === 'discounts')).toMatchObject({ amount: -120, sharedBy: 1, label: 'Nights already paid' })
+  })
+
+  it('shows the discount last on the card', () => {
+    const lines = splitPerPerson(['a', 'b'], [
+      ...personDiscountItems([pay({})], ['a', 'b'], 'Discount'),
+      item({ category: 'extras', amount: 10, beneficiaries: ['a'] }),
+    ]).find(x => x.participantId === 'a')!.lines
+    expect(lines.map(l => l.category)).toEqual(['extras', 'discounts'])
+  })
+
+  it('leaves out a discount naming nobody, a stranger, a real payment, or a zero amount', () => {
+    const items = personDiscountItems([
+      pay({ participant_id: null }), pay({ participant_id: undefined }), pay({ participant_id: 'ghost' }),
+      pay({ is_discount: false }), pay({ amount: 0 }),
+    ], ['a', 'b'], 'Discount')
+    expect(items).toEqual([])
+  })
+
+  it('falls back to the given label when no reason was typed', () => {
+    expect(personDiscountItems([pay({ notes: '  ' })], ['a'], 'Discount')[0].label).toBe('Discount')
+    expect(personDiscountItems([pay({ notes: null })], ['a'], 'Discount')[0].label).toBe('Discount')
+  })
+
+  it('splits a negative amount that does not divide evenly without losing a cent', () => {
+    const s = splitPerPerson(['a', 'b'], [item({ category: 'discounts', amount: -10.01 })])
+    expect(splitSum(s)).toBe(-10.01)
   })
 })

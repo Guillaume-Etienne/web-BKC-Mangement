@@ -178,6 +178,9 @@ export const accountingI18n = {
   bf_split_mismatch:      { fr: '⚠ Les parts font {sum}, le total de la résa est {total} — à signaler.', en: '⚠ The shares add up to {sum}, the booking total is {total} — please report.', es: '⚠ Las partes suman {sum}, el total de la reserva es {total} — avisar.' },
   bf_split_included:      { fr: 'Inclus', en: 'Included', es: 'Incluido' },
   bf_split_cat_dining:    { fr: 'Repas', en: 'Dining', es: 'Comidas' },
+  bf_split_cat_discounts: { fr: 'Remises', en: 'Discounts', es: 'Descuentos' },
+  bf_discount_for:        { fr: 'Pour qui', en: 'For', es: 'Para' },
+  bf_discount_for_all:    { fr: 'Toute la résa (non répartie)', en: 'Whole booking (not split)', es: 'Toda la reserva (sin repartir)' },
   // Day by day grid (2026-11-22)
   bf_grid_title:          { fr: 'Jour par jour', en: 'Day by day', es: 'Día a día' },
   bf_grid_meals:          { fr: 'Repas & activités', en: 'Meals & activities', es: 'Comidas y actividades' },

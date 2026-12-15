@@ -20,7 +20,7 @@ import { i18n } from '../../data/i18n'
 import type { Lang } from '../../types/database'
 import ClientShareLink from '../common/ClientShareLink'
 import { PerPersonSplitView } from '../common/PerPersonSplitView'
-import { splitPerPerson } from '../../utils/perPersonSplit'
+import { splitPerPerson, personDiscountItems } from '../../utils/perPersonSplit'
 import { bookingSplitItems } from './bookingSplit'
 import EditRentalModal from '../planning/EditRentalModal'
 import EditLessonModal from '../planning/EditLessonModal'
@@ -185,15 +185,19 @@ function LessonPriceForm({ currentRate, isCustom, listRate, onSave, onReset, onC
 interface DiscountFormProps {
   bookingId: string
   initial?: Payment
+  /** The booking's travellers: a discount can be "for" one of them (their card in
+   *  the per-guest breakdown shows it). Fewer than two → no choice to make. */
+  participants: { id: string; name: string }[]
   onSave: (p: Payment) => void
   onCancel: () => void
 }
 
-function DiscountForm({ bookingId, initial, onSave, onCancel }: DiscountFormProps) {
+function DiscountForm({ bookingId, initial, participants, onSave, onCancel }: DiscountFormProps) {
   const { lang } = useLanguage()
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [notes,  setNotes]  = useState(initial?.notes ?? '')
   const [date,   setDate]   = useState(initial?.date ?? todayISO())
+  const [forId,  setForId]  = useState(initial?.participant_id ?? '')
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -209,6 +213,9 @@ function DiscountForm({ bookingId, initial, onSave, onCancel }: DiscountFormProp
       is_verified: true,
       is_discount: true,
       notes:       notes || null,
+      // Key only written when it matters (a person chosen, or one being cleared):
+      // never name a column the rest of the form does not need.
+      ...(forId || initial?.participant_id ? { participant_id: forId || null } : {}),
     })
   }
 
@@ -232,6 +239,16 @@ function DiscountForm({ bookingId, initial, onSave, onCancel }: DiscountFormProp
         <input type="text" value={notes} onChange={e => setNotes(e.target.value)} placeholder={i18n.accounting.bf_placeholder_discount_reason[lang]}
           className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
       </div>
+      {participants.length > 1 && (
+        <div>
+          <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{i18n.accounting.bf_discount_for[lang]}</label>
+          <select value={forId} onChange={e => setForId(e.target.value)}
+            className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-400">
+            <option value="">{i18n.accounting.bf_discount_for_all[lang]}</option>
+            {participants.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+      )}
       <div className="flex gap-2 pt-1">
         <button type="button" onClick={onCancel}
           className="flex-1 px-3 py-1.5 bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded text-sm text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800">
@@ -504,6 +521,8 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
   const nights       = countNights(b.check_in, b.check_out)
   const bkPayments   = data.payments.filter(p => p.booking_id === b.id)
     .sort((a, b) => a.date.localeCompare(b.date))
+  const guestChoices = data.bookingParticipants.filter(p => p.booking_id === b.id)
+    .map(p => ({ id: p.id, name: `${p.first_name} ${p.last_name ?? ''}`.trim() }))
 
   // Breakdown lines
   const accommodationRev = computeAccommodationRevenue(b, data)
@@ -1087,12 +1106,15 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
           dining: i18n.accounting.bf_word_dining[lang],
           centerAccess: i18n.accounting.rev_center_access[lang],
         })
+        // A discount "for" a traveller lowers THEIR share (2026-12-15); the others stay at the booking level.
+        const discountItems = personDiscountItems(bkPayments, parts.map(p => p.id), i18n.accounting.bf_discount_badge[lang])
+        const personDiscounts = discountItems.reduce((s, i) => s + i.amount, 0)
         return (
           <PerPersonSplitView
             variant="plain"
-            splits={splitPerPerson(parts.map(p => p.id), items)}
+            splits={splitPerPerson(parts.map(p => p.id), [...items, ...discountItems])}
             names={Object.fromEntries(parts.map(p => [p.id, `${p.first_name} ${p.last_name ?? ''}`.trim()]))}
-            expectedTotal={total}
+            expectedTotal={Math.round((total + personDiscounts) * 100) / 100}
             fmtEur={fmtEur}
             fmtDate={fmtDate}
             labels={{
@@ -1111,6 +1133,7 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
                 activities: i18n.accounting.rev_activities[lang],
                 center_access: i18n.accounting.rev_center_access[lang],
                 extras: i18n.accounting.bf_extras[lang],
+                discounts: i18n.accounting.bf_split_cat_discounts[lang],
               },
             }}
           />
@@ -1148,6 +1171,7 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
         {showAddDiscount && (
           <DiscountForm
             bookingId={b.id}
+            participants={guestChoices}
             onSave={(p) => { handlers.addPayment(p); setShowAddDiscount(false) }}
             onCancel={() => setShowAddDiscount(false)}
           />
@@ -1164,6 +1188,7 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
                     <DiscountForm
                       bookingId={b.id}
                       initial={p}
+                      participants={guestChoices}
                       onSave={(updated) => { handlers.updatePayment(updated); setEditingPaymentId(null) }}
                       onCancel={() => setEditingPaymentId(null)}
                     />
@@ -1190,6 +1215,11 @@ function BookingDetailPanel({ booking: b, data, handlers, onOpenPalmeiras }: Det
                       )}
                       {p.is_deposit && (
                         <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400">{i18n.accounting.bf_deposit[lang]}</span>
+                      )}
+                      {p.is_discount && p.participant_id && (
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900 text-purple-700 dark:text-purple-400">
+                          → {guestChoices.find(g => g.id === p.participant_id)?.name ?? '?'}
+                        </span>
                       )}
                       {!p.is_discount && p.received_by_associate_id && (
                         <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400">

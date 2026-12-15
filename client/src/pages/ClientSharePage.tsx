@@ -20,7 +20,7 @@ import { getBaseNightlyRate } from '../utils/roomPricing'
 import { agencyHoursPool } from '../components/accounting/utils'
 import AgencyHoursGauge from '../components/common/AgencyHoursGauge'
 import { PerPersonSplitView } from '../components/common/PerPersonSplitView'
-import { splitPerPerson, type SplitItem } from '../utils/perPersonSplit'
+import { splitPerPerson, personDiscountItems, type SplitItem } from '../utils/perPersonSplit'
 import { loadCheck, readFailed, retryOnce } from '../utils/shareLoad'
 import { LoadIssueBanner, LoadFailedScreen } from '../components/common/LoadIssueBanner'
 
@@ -241,7 +241,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
         // Explicit columns: the guest's page has no business asking which associate
         // received a payment (`received_by_associate_id`).
         supabase.from('payments')
-          .select('id, booking_id, date, amount, method, is_deposit, is_verified, is_discount, notes')
+          .select('id, booking_id, date, amount, method, is_deposit, is_verified, is_discount, notes, participant_id')
           .eq('booking_id', id).order('date'),
         supabase.from('lessons')
           .select('id, booking_id, instructor_id, participant_ids, date, start_time, duration_hours, type, notes, agency_billing_line_id, price_per_hour:share_price_per_hour')
@@ -587,6 +587,9 @@ export default function ClientSharePage({ bookingNumber }: Props) {
     splitItems.push({ category: 'extras', date: r.date, label: r.label, amount: r.total, beneficiaries: chargeFor[r.id] ? [chargeFor[r.id]] : [] })
   }
   const participantIds = participants.map(p => p.id)
+  // A discount "for" a traveller lowers THEIR share only (2026-12-15); it stays out of splitItems,
+  // which also feed the day-by-day diary and counters.
+  const personDiscounts = personDiscountItems(payments, participantIds, t('discounts'))
   const firstNames = Object.fromEntries(participants.map(p => [p.id, displayFirstName(p.first_name)]))
   const today = todayISO()
   const fmtDay = (iso: string) =>
@@ -714,9 +717,9 @@ export default function ClientSharePage({ bookingNumber }: Props) {
         {participants.length > 1 && (
           <PerPersonSplitView
             variant="card"
-            splits={splitPerPerson(participantIds, splitItems)}
+            splits={splitPerPerson(participantIds, [...splitItems, ...personDiscounts])}
             names={Object.fromEntries(participants.map(p => [p.id, `${displayFirstName(p.first_name)} ${p.last_name ?? ''}`.trim()]))}
-            expectedTotal={totalCharges}
+            expectedTotal={Math.round((totalCharges + personDiscounts.reduce((s, i) => s + i.amount, 0)) * 100) / 100}
             fmtEur={fmtEur}
             fmtDate={formatDate}
             headerExtra={(lessonsHaveGear || rentalsHaveGear) ? gearToggle : undefined}
@@ -726,7 +729,7 @@ export default function ClientSharePage({ bookingNumber }: Props) {
               categories: {
                 accommodation: t('sec_accommodation'), lessons: t('sec_lessons'), rentals: t('sec_rentals'),
                 taxis: t('sec_taxis'), dining: t('sec_dining'), activities: t('sec_activities'),
-                center_access: t('sec_center_access'), extras: t('sec_extras'),
+                center_access: t('sec_center_access'), extras: t('sec_extras'), discounts: t('discounts'),
               },
             }}
           />

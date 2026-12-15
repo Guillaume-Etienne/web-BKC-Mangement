@@ -8,7 +8,7 @@ const labels: PerPersonSplitLabels = {
   included: 'Included', sum: 'Sum of shares', mismatch: 'MISMATCH {sum} vs {total}',
   categories: {
     accommodation: 'Accommodation', lessons: 'Lessons', rentals: 'Rentals', taxis: 'Taxis',
-    dining: 'Dining', activities: 'Activities', center_access: 'Center access', extras: 'Extras',
+    dining: 'Dining', activities: 'Activities', center_access: 'Center access', extras: 'Extras', discounts: 'Discounts',
   },
 }
 const fmtEur = (n: number) => `€${n.toFixed(2)}`
