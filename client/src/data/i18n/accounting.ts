@@ -580,17 +580,6 @@ export const accountingI18n = {
   cm_nothing_to_collect:  { fr: 'Rien à collecter ici 🎉', en: 'Nothing to collect here 🎉', es: 'Nada que cobrar aquí 🎉' },
   cm_paid_of_total:       { fr: '{paid} / {total} payé', en: '{paid} / {total} paid', es: '{paid} / {total} pagado' },
 
-  // ── UnverifiedPayments ────────────────────────────────────────────────────
-  uvp_title:              { fr: 'Paiements non vérifiés', en: 'Unverified Payments', es: 'Pagos no verificados' },
-  uvp_all_verified:       { fr: 'Tous les paiements ont été vérifiés.', en: 'All payments have been verified.', es: 'Todos los pagos han sido verificados.' },
-  uvp_date_col:           { fr: 'Date', en: 'Date', es: 'Fecha' },
-  uvp_booking_col:        { fr: 'Réservation', en: 'Booking', es: 'Reserva' },
-  uvp_client_col:         { fr: 'Client', en: 'Client', es: 'Cliente' },
-  uvp_method_col:         { fr: 'Méthode', en: 'Method', es: 'Método' },
-  uvp_amount_col:         { fr: 'Montant', en: 'Amount', es: 'Cantidad' },
-  uvp_notes_col:          { fr: 'Notes', en: 'Notes', es: 'Notas' },
-  uvp_verify_btn:         { fr: '✓ Vérifier', en: '✓ Verify', es: '✓ Verificar' },
-  uvp_total_unverified:   { fr: 'Total non vérifié', en: 'Total unverified', es: 'Total no verificado' },
 
   // ── Associates (co-owner accounts) ────────────────────────────────────────
   as_received_by:         { fr: 'Reçu par', en: 'Received by', es: 'Recibido por' },

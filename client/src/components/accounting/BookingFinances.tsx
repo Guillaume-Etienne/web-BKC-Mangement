@@ -267,7 +267,9 @@ function PaymentForm({ bookingId, initial, outstanding, associates, onSave, onCa
   const [amount,     setAmount]     = useState(initial ? String(initial.amount) : outstanding > 0 ? String(Math.round(outstanding * 100) / 100) : '')
   const [method,     setMethod]     = useState<PaymentMethod>(initial?.method ?? 'transfer')
   const [isDeposit,  setIsDeposit]  = useState(initial?.is_deposit ?? false)
-  const [isVerified, setIsVerified] = useState(initial?.is_verified ?? true)
+  // Unticked for a new payment since 2026-12-15 (gui): it waits in Accounting →
+  // To check until someone has seen the money; ticked by default, it was forgotten.
+  const [isVerified, setIsVerified] = useState(initial?.is_verified ?? false)
   const [notes,      setNotes]      = useState(initial?.notes ?? '')
   const [date,       setDate]       = useState(initial?.date ?? todayISO())
   const [receivedBy, setReceivedBy] = useState(initial?.received_by_associate_id ?? '')

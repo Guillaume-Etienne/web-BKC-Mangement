@@ -167,7 +167,8 @@ export async function saveWalkIn(
     result.rental = rental
   }
 
-  // ── 5. Money in hand. Verified: gui (or whoever types it) is holding it.
+  // ── 5. Money in hand. NOT verified (gui, 2026-12-15 — « pas d'office, c'est
+  //    important »): it waits in Accounting → To check like any other payment.
   if (req.payment && req.payment.amount > 0) {
     const payment: Payment = {
       id: crypto.randomUUID(),
@@ -176,7 +177,7 @@ export async function saveWalkIn(
       amount: req.payment.amount,
       method: req.payment.method,
       is_deposit: false,
-      is_verified: true,
+      is_verified: false,
       is_discount: false,
       notes: 'Walk-in',
       // Named only when an associate is chosen: that column exists only once the

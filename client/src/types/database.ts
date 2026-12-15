@@ -1039,6 +1039,11 @@ export interface Payment {
    *  the figure their account knows (2026-11-08). `amount` stays the € credited
    *  to the guest. */
   amount_mzn?: number | null
+  /** An OLD payment marked verified automatically (walk-ins, tab payments, the
+   *  payment form ticked by default): set once by the 2026-12-15b migration,
+   *  cleared by « OK » in Accounting → To check. Nothing else ever sets it — new
+   *  payments start unverified instead. Absent before that migration. */
+  needs_review?: boolean
 }
 
 /** What an extra line is filed under. `accommodation` means the quantity is

@@ -62,8 +62,9 @@ export default function WalkInTabPanel({ visits, onPaid }: Props) {
       amount: s.amount,
       method,
       is_deposit: false,
-      // Whoever types it is holding the money — same as a walk-in paid on the spot.
-      is_verified: true,
+      // Not verified (gui, 2026-12-15): it waits in Accounting → To check, like a
+      // walk-in paid on the spot.
+      is_verified: false,
       is_discount: false,
       notes: notes.trim() || null,
       ...(tab.associates.length > 0 ? { received_by_associate_id: receivedBy || null } : {}),

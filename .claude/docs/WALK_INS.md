@@ -85,7 +85,7 @@ Détails qui comptent :
   résa, un solde). Ne marche **qu'après la migration** (il faut `kind` pour reconnaître une visite).
 - Prix proposé = tarif perso, sinon tarif officiel **avec paliers** (les heures des venues passées
   comptent, via le `client_id` du participant). Toujours modifiable, figé sur la leçon.
-- Paiement « Payé maintenant » : `is_verified = true`, note « Walk-in ».
+- Paiement « Payé maintenant » : `is_verified = false` depuis le 2026-12-15 (gui : « pas d'office, c'est important ») → il attend dans Compta → À vérifier ; note « Walk-in ». (Avant : `true` ; ces anciens paiements sont dans « Old payments to look at once ».)
 - Nouveau client : réutilise un client existant si l'email correspond exactement (`clientIdentity`).
 - **Sans la migration** : tout s'enregistre, un avertissement liste ce qui manque, et la visite
   apparaît comme une résa normale dans la ligne « No room ». Vérifié à l'écran sur TEST le

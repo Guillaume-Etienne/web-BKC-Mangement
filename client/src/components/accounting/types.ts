@@ -70,6 +70,7 @@ export interface AccountingHandlers {
   updatePayment:           (p: Payment)            => void
   deletePayment:           (id: string)            => void
   verifyPayment:           (id: string)            => void
+  markPaymentReviewed:     (id: string)            => void
   addBookingCharge:        (c: BookingCharge)      => void
   updateBookingCharge:     (c: BookingCharge)      => void
   deleteBookingCharge:     (id: string)            => void

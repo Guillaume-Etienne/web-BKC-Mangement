@@ -712,7 +712,8 @@ File d'attente des soumissions du formulaire public (`BookingFormPage`). Anon **
 | amount | number (EUR) | Toujours positif |
 | method | PaymentMethod | |
 | is_deposit | boolean | |
-| is_verified | boolean | false = "à vérifier" |
+| is_verified | boolean | false = "à vérifier". **Depuis 2026-12-15 tout nouveau paiement naît `false`** (walk-in, onglet walk-in, formulaire) — gui : « pas d'office » ; seules les réductions restent `true` |
+| needs_review | boolean | (2026-12-15b) ancien paiement « vérifié d'office » à revoir UNE fois (Compta → À vérifier → OK le remet à false). Posé une seule fois par la migration (67 en PROD), jamais par le code |
 | is_discount | boolean | true = remise (réduit le solde) |
 | notes | string \| null | |
 > Auto-création : le champ « Amount already paid » de l'étape 6 (pré-rempli avec la somme des `payments`) → insert Payment de la différence (`method:'transfer'`, `is_verified:false`). Ce champ n'est plus stocké : `bookings.amount_paid` supprimée (2026-10-19d).

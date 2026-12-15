@@ -26,7 +26,9 @@ import HousesTab            from '../components/accounting/HousesTab'
 import CashFlow             from '../components/accounting/CashFlow'
 import ExpensesTab          from '../components/accounting/ExpensesTab'
 import EventsTab            from '../components/accounting/EventsTab'
-import UnverifiedPayments   from '../components/accounting/UnverifiedPayments'
+import ToCheckTab           from '../components/accounting/ToCheckTab'
+import { buildToCheck, countToCheck, loadToCheckKinds, saveToCheckKinds, type ToCheckKind } from '../components/accounting/toCheck'
+import { todayISO } from '../utils/dates'
 import AgencyBillingTab     from '../components/accounting/AgencyBillingTab'
 import AssociatesTab        from '../components/accounting/AssociatesTab'
 import { useTrackTab } from '../hooks/useTrackTab'
@@ -139,6 +141,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   const [agencyInvoices, setAgencyInvoices] = useState<AgencyInvoice[]>([])
   const [bookingRoomPrices,  setBookingRoomPrices]  = useState<BookingRoomPrice[]>([])
   const [payments,           setPayments]           = useState<Payment[]>([])
+  const [toCheckKinds,       setToCheckKinds]       = useState<ToCheckKind[]>(loadToCheckKinds)
   const [bookingCharges,     setBookingCharges]     = useState<BookingCharge[]>([])
   const [instructorDebts,    setInstructorDebts]    = useState<InstructorDebt[]>([])
   const [instructorPayments, setInstructorPayments] = useState<InstructorPayment[]>([])
@@ -227,6 +230,12 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
   //
   // Every ✕ below erases an amount for good — there is no trash to restore it
   // from. Booking payments ask in BookingFinances, with the amount and date.
+  // Accounting → To check: the lists, and which ones are ticked (remembered on
+  // this device). The tab's counter adds up the ticked lists only.
+  const toCheck = buildToCheck(sharedData, todayISO())
+  const toCheckCount = countToCheck(toCheck, toCheckKinds)
+  const setShownToCheck = (kinds: ToCheckKind[]) => { setToCheckKinds(kinds); saveToCheckKinds(kinds) }
+
   const sureToDelete = () => askConfirm(i18n.accounting.confirm_delete_line[lang])
 
   const handlers = {
@@ -339,6 +348,14 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
       setPayments(prev => prev.map(p => p.id === id ? { ...p, is_verified: true } : p))
       persist(supabase.from('payments').update({ is_verified: true }).eq('id', id),
         () => setPayments(before), 'the payment verification')
+    },
+    // « OK » on an old payment marked verified automatically (To check → Old
+    // payments to look at once). Only ever clears the flag: see Payment.needs_review.
+    markPaymentReviewed: (id: string) => {
+      const before = payments
+      setPayments(prev => prev.map(p => p.id === id ? { ...p, needs_review: false } : p))
+      persist(supabase.from('payments').update({ needs_review: false }).eq('id', id),
+        () => setPayments(before), 'the payment check')
     },
 
     addInstructorDebt: (d: InstructorDebt) => {
@@ -709,7 +726,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
           className="md:hidden w-full mb-4 px-4 py-2.5 rounded-xl font-medium text-sm bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-800 dark:text-gray-200"
         >
           {TABS.map(t => {
-            const unverifiedCount = t.id === 'unverified' ? payments.filter(p => !p.is_verified).length : 0
+            const unverifiedCount = t.id === 'unverified' ? toCheckCount : 0
             return (
               <option key={t.id} value={t.id}>
                 {t.icon} {t.label}{unverifiedCount > 0 ? ` (${unverifiedCount})` : ''}
@@ -719,7 +736,7 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
         </select>
         <div className="hidden md:flex sticky top-16 z-40 flex-wrap gap-1 bg-white dark:bg-gray-900 rounded-xl shadow-sm border border-gray-200 dark:border-gray-800 p-1 mb-4">
           {TABS.map(t => {
-            const unverifiedCount = t.id === 'unverified' ? payments.filter(p => !p.is_verified).length : 0
+            const unverifiedCount = t.id === 'unverified' ? toCheckCount : 0
             return (
               <button
                 key={t.id}
@@ -755,7 +772,9 @@ export default function AccountingPage({ onOpenBooking, focus, onFocusUsed }: {
         {tab === 'cashflow'    && <CashFlow            data={sharedData} />}
         {tab === 'expenses'    && <ExpensesTab         data={sharedData} handlers={handlers} />}
         {tab === 'events'      && <EventsTab           data={sharedData} />}
-        {tab === 'unverified'  && <UnverifiedPayments  data={sharedData} handlers={handlers} />}
+        {tab === 'unverified'  && <ToCheckTab          data={sharedData} handlers={handlers} lists={toCheck}
+                                    shown={toCheckKinds} onShownChange={setShownToCheck}
+                                    onOpenBooking={id => { setFocusBookingId(id); setTab('bookings') }} />}
       </div>
     </div>
   )

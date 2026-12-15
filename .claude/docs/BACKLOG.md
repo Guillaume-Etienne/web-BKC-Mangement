@@ -4,6 +4,14 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✅ 2026-12-15 — Compta → À vérifier : cases à cocher + nouvelles listes (code commité, **à pousser**, jamais vu à l'écran)
+- Demande gui : choisir ce qui apparaît ; « si pas de paiement, des trucs à vérifier non ? » (#078 Brachya : parti le 09/12, aucun paiement saisi → invisible avant).
+- Listes (`components/accounting/toCheck.ts`, testées) : paiements à vérifier · anciens paiements à revoir une fois · partis sans tout payer (walk-in = son jour) · ici bientôt (≤ 7 j) sans aucun paiement · pas encore facturé à l'agence · factures agence non payées · prestations sans prix (chambre sans prix ni tarif de base, cours sans tarif, location à 0 ; un 0 tapé exprès n'est PAS signalé). Cases mémorisées sur l'appareil (`bkc_to_check_kinds`), compteur de l'onglet = listes cochées.
+- **Nouveaux paiements non vérifiés par défaut** (gui : « pas d'office, c'est important ») : walk-in, paiement d'onglet walk-in, formulaire de paiement.
+- Migration `2026-12-15b_payments_needs_review` : TEST ✅ (29) · **PROD ✅ 15/12** (67 paiements, 22 772 €) ; curl anon `[]` sans jeton sur les 2 bases.
+- ⚠️ Entre la migration et le push, l'ancien code crée encore des walk-ins « vérifiés » sans drapeau : après le push, **Claude** re-signale ceux créés le 15/12 et après (`needs_review = true` où `created_at >= '2026-12-15'` et `is_verified` et non réduction).
+- Pas fait (à rediscuter) : case « paiement sans Received by ».
+
 ## 📋 2026-12-15 — Palmeiras : vue Table lisible + regroupements « simplifiés pour le Palmeiras » (détail : PALMEIRAS_ACCOUNT.md § en tête)
 - Code : `14eafb9` (lignes alternées, loyer en rose, colonne Won, onglet Simplified) + `62244e5` regroupements — **poussés le 15/12** (`d5774af`, bundle Vercel vérifié), jamais vus à l'écran.
 - Migration `2026-12-15_palmeiras_line_groups` : TEST ✅ (curl anon 42501 sur les 3 tables, RPC testée avec un jeton temporaire, annulé) · **PROD ✅ 15/12** (même md5 que TEST, curl anon 42501 ×3, RPC sans jeton → null, RPC avec le jeton Palmeiras OK : group_lines vide).
