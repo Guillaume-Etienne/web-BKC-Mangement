@@ -20,7 +20,8 @@ import PalmeirasOpenSince from './PalmeirasOpenSince'
 /** The « Open since » box is a trial (gui, 2026-12-04): false hides it everywhere. */
 const SHOW_OPEN_SINCE = true
 
-type View = 'timeline' | 'table'
+/** 'simple' (admin only, gui 2026-12-15): the table exactly as the Palmeiras sees it. */
+type View = 'timeline' | 'table' | 'simple'
 
 interface Props {
   statement: Statement
@@ -48,7 +49,7 @@ interface Props {
 export default function PalmeirasStatementView({ statement: st, input, eurMznRate, stayInternals, settlementAction, settlementControls, onAddRent, onPayRent, defaultRentMzn, onOpenBooking, focusBungalow, onClearFocus }: Props) {
   const [prefView, setPrefView] = usePref<View>('palmeiras_view', 'timeline')
   // One bungalow asked for: its row on the timeline; the table drops the filter.
-  const view: View = focusBungalow ? 'timeline' : prefView
+  const view: View = focusBungalow ? 'timeline' : prefView === 'simple' && !stayInternals ? 'table' : prefView
   const setView = (v: View) => { if (focusBungalow) onClearFocus?.(); setPrefView(v) }
   const [currency, setCurrency] = usePref<'mzn' | 'eur'>('palmeiras_currency', 'mzn')
   const showEur = currency === 'eur'
@@ -111,7 +112,9 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
 
       {/* View + currency */}
       <div className="flex flex-wrap items-center gap-2">
-        {toggle(view, [['timeline', '📅 Timeline'], ['table', '📋 Table']] as const, v => setView(v as View))}
+        {stayInternals
+          ? toggle(view, [['timeline', '📅 Timeline'], ['table', '📋 Table'], ['simple', '👁 Simplified']] as const, v => setView(v as View))
+          : toggle(view, [['timeline', '📅 Timeline'], ['table', '📋 Table']] as const, v => setView(v as View))}
         {toggle(currency, [['mzn', 'MZN'], ['eur', 'MZN + € equivalents']] as const, v => setCurrency(v as 'mzn' | 'eur'))}
         {focusBungalow && (
           <span className="inline-flex items-center gap-2 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-3 py-1 text-sm print:hidden">
@@ -155,7 +158,9 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
             </ul>
           )}
         </section>
-      </>) : (<>
+      </>) : view === 'simple' ? (
+        <PalmeirasLedger statement={st} eurMznRate={rate} showEur={showEur} />
+      ) : (<>
         {settlementControls && <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">{settlementControls}</div>}
         <PalmeirasLedger statement={st} eurMznRate={rate} showEur={showEur} stayInternals={stayInternals} settlementAction={settlementAction} />
       </>)}

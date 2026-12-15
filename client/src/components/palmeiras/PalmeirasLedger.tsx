@@ -65,6 +65,23 @@ function Balance({ eur, mzn, exact, showEur }: { eur: number | null; mzn: number
   </>
 }
 
+/** What a stay brought the Palmeiras before our commission (« Won »): their
+ *  price in meticals when known, else its euros at the rate of its date (≈). */
+function wonMzn(r: Pick<LedgerRow, 'won' | 'wonMzn' | 'rate'>): { mzn: number | null; exact: boolean } {
+  if (r.wonMzn) return { mzn: r.wonMzn, exact: true }
+  return { mzn: r.won && r.rate ? r.won * r.rate : null, exact: false }
+}
+
+function Won({ eur, mzn, exact, showEur, bold }: { eur: number; mzn: number | null; exact: boolean; showEur: boolean; bold?: boolean }) {
+  if (!eur && !mzn) return <span className="text-gray-300 dark:text-gray-600">–</span>
+  return <>
+    <span className={`${bold ? 'font-bold' : 'font-semibold'} tabular-nums whitespace-nowrap text-sky-700 dark:text-sky-400`}>
+      {mzn !== null ? fmtMzn(mzn, exact) : fmtEurCents(eur)}
+    </span>
+    {mzn !== null && <EurLine eur={eur} show={showEur} />}
+  </>
+}
+
 const adminCell = 'px-3 py-2 text-right border-l border-gray-200 dark:border-gray-700'
 
 /** Admin only: what we billed for the stay and what is left once the Palmeiras is paid. */
@@ -97,7 +114,7 @@ function InternalCells({ row }: { row: StayInternal | undefined }) {
   </>
 }
 
-function Row({ r, muted, action, showEur, internals }: { r: LedgerRow; muted?: boolean; action?: ReactNode; showEur: boolean; internals?: StayInternals }) {
+function Row({ r, muted, striped, action, showEur, internals }: { r: LedgerRow; muted?: boolean; striped?: boolean; action?: ReactNode; showEur: boolean; internals?: StayInternals }) {
   // A stay wears its status colour (the same everywhere: palmeirasStayStatus);
   // the other lines keep the badge of their kind.
   const b = r.status
@@ -105,11 +122,16 @@ function Row({ r, muted, action, showEur, internals }: { r: LedgerRow; muted?: b
     : KIND_BADGE[r.kind]
   const internal = internals?.[r.key]
   const mzn = rowMzn(r)
+  const won = wonMzn(r)
+  // One background per row: a missing price first, then the kinds that must
+  // stand out (a payment, the rent of our house), then one row in two.
+  const bg = internal?.noPrice ? 'bg-red-50/60 dark:bg-red-950/20'
+    : r.kind === 'settlement' ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
+    : r.kind === 'rent' ? 'bg-rose-50 dark:bg-rose-950/30'
+    : striped ? 'bg-gray-50 dark:bg-gray-800/40' : ''
   return (
-    <tr className={`border-b border-gray-100 dark:border-gray-800 align-top ${muted ? 'opacity-60' : ''}
-      ${r.kind === 'settlement' ? 'bg-emerald-50/60 dark:bg-emerald-950/20' : ''}
-      ${internal?.noPrice ? 'bg-red-50/60 dark:bg-red-950/20' : ''}`}>
-      <td className="px-3 py-2 tabular-nums whitespace-nowrap text-gray-600 dark:text-gray-400">{fmtDate(r.date)}</td>
+    <tr className={`border-b border-gray-100 dark:border-gray-800 align-top ${muted ? 'opacity-60' : ''} ${bg}`}>
+      <td className={`px-3 py-2 tabular-nums whitespace-nowrap text-gray-600 dark:text-gray-400 ${r.kind === 'rent' ? 'border-l-4 border-rose-400 dark:border-rose-600' : ''}`}>{fmtDate(r.date)}</td>
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className={`px-1.5 py-0.5 rounded text-[11px] ${b.cls}`}>{b.label}</span>
@@ -120,6 +142,7 @@ function Row({ r, muted, action, showEur, internals }: { r: LedgerRow; muted?: b
         </div>
         {r.detail && <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{r.detail}</div>}
       </td>
+      <td className="px-3 py-2 text-right"><Won eur={r.won ?? 0} mzn={won.mzn} exact={won.exact} showEur={showEur} /></td>
       <td className="px-3 py-2 text-right"><Money eur={r.toUs} mzn={r.toUs ? mzn : null} exact={!!r.mzn} side="us" showEur={showEur} /></td>
       <td className="px-3 py-2 text-right"><Money eur={r.toPalmeiras} mzn={r.toPalmeiras ? mzn : null} exact={!!r.mzn} side="palm" showEur={showEur} /></td>
       <td className="px-3 py-2 text-right"><Balance eur={r.balance} mzn={r.balanceMzn} exact={!!r.balanceMznExact} showEur={showEur} /></td>
@@ -148,16 +171,17 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
   const { months, upcoming } = buildLedger(statement)
   const today = todayISO()
   const th = 'px-3 py-2 text-xs font-semibold uppercase tracking-wide'
-  const cols = stayInternals ? 7 : 5
+  const cols = stayInternals ? 8 : 6
   return (
     <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
       <PalmeirasLegend className="px-3 py-2 border-b border-gray-100 dark:border-gray-800" />
       <div className="overflow-x-auto">
-        <table className={`w-full text-sm ${stayInternals ? 'min-w-[900px]' : 'min-w-[680px]'}`}>
+        <table className={`w-full text-sm ${stayInternals ? 'min-w-[1020px]' : 'min-w-[800px]'}`}>
           <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-800">
             <tr>
               <th className={`${th} text-left text-gray-500 dark:text-gray-400 w-28`}>Date</th>
               <th className={`${th} text-left text-gray-500 dark:text-gray-400`}>Description</th>
+              <th className={`${th} text-right text-sky-700 dark:text-sky-400 w-32`} title={`What the stays brought the Palmeiras at their price, before the ${PALMEIRAS_COMMISSION_PCT}% commission`}>Won</th>
               <th className={`${th} text-right text-emerald-700 dark:text-emerald-400 w-32`}>Owed to BKC</th>
               <th className={`${th} text-right text-amber-700 dark:text-amber-400 w-36`}>Owed to the Palmeiras</th>
               <th className={`${th} text-right text-gray-600 dark:text-gray-300 w-32`} title="Above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras">Balance</th>
@@ -190,13 +214,14 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
                   Upcoming — not in the balance yet
                 </td>
               </tr>
-              {upcoming.map(r => <Row key={r.key} r={r} muted showEur={showEur} internals={stayInternals} />)}
+              {upcoming.map((r, i) => <Row key={r.key} r={r} muted striped={i % 2 === 1} showEur={showEur} internals={stayInternals} />)}
             </>)}
           </tbody>
         </table>
       </div>
       <p className="px-3 py-2 text-xs text-gray-500 dark:text-gray-400 border-t border-gray-100 dark:border-gray-800">
-        Balance above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras. A payment reduces the side it settles (shown with −).
+        Won: what each stay brought the Palmeiras at their price, before the {PALMEIRAS_COMMISSION_PCT}% commission. Rows in pink: the rent of the house BKC rents from the Palmeiras.
+        {' '}Balance above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras. A payment reduces the side it settles (shown with −).
         {rate && <> Amounts in meticals. Marked ≈: recorded in euros, converted at the rate of its date.</>}
         {showEur && rate && <> Euro amounts are equivalents at the rate of each line's date (today 1 € = {rate.toLocaleString('en-US')} MZN).</>}
       </p>
@@ -219,17 +244,23 @@ function FragmentMonth({ m, showEur, cols, internals, settlementAction }: {
   const summary = internals ? summarizeInternals(m.rows.map(r => internals[r.key])) : null
   // A commission adjustment belongs to no stay, but it is margin all the same.
   const totalMargin = (summary?.margin ?? 0) + m.rows.reduce((t, r) => t + (r.kind === 'adjustment' ? r.toUs - r.toPalmeiras : 0), 0)
+  // The month's « Won »: real meticals when every stay has them, else ≈.
+  const wonRows = m.rows.filter(r => r.won)
+  const wonEur = wonRows.reduce((t, r) => t + (r.won ?? 0), 0)
+  const wonM = wonRows.reduce<number | null>((t, r) => { const w = wonMzn(r).mzn; return t === null || w === null ? null : t + w }, 0)
+  const wonExact = wonRows.every(r => !!r.wonMzn)
   return (<>
     <tr className="bg-gray-100/70 dark:bg-gray-800/70 border-b border-gray-200 dark:border-gray-700">
       <td colSpan={cols} className="px-3 py-1.5 font-semibold text-gray-800 dark:text-gray-200">{fmtMonthLong(m.month)}</td>
     </tr>
-    {m.rows.map(r => (
-      <Row key={r.key} r={r} showEur={showEur} internals={internals}
+    {m.rows.map((r, i) => (
+      <Row key={r.key} r={r} striped={i % 2 === 1} showEur={showEur} internals={internals}
         action={r.kind === 'settlement' && r.settlementId && settlementAction ? settlementAction(r.settlementId) : undefined} />
     ))}
     <tr className={`align-top bg-gray-50 dark:bg-gray-800/50 ${summary?.byBungalow.length ? 'border-b border-gray-200 dark:border-gray-700' : 'border-b-2 border-gray-300 dark:border-gray-600'}`}>
       <td />
       <td className="px-3 py-2 font-semibold text-gray-700 dark:text-gray-300">Total {fmtMonthLong(m.month)}</td>
+      <td className="px-3 py-2 text-right"><Won eur={wonEur} mzn={wonRows.length ? wonM : null} exact={wonExact} showEur={showEur} bold /></td>
       <td className="px-3 py-2 text-right"><Money eur={m.toUs} mzn={m.toUs ? m.toUsMzn : null} exact={m.mznExact} side="us" showEur={showEur} /></td>
       <td className="px-3 py-2 text-right"><Money eur={m.toPalmeiras} mzn={m.toPalmeiras ? m.toPalmeirasMzn : null} exact={m.mznExact} side="palm" showEur={showEur} /></td>
       <td className="px-3 py-2 text-right font-bold"><Balance eur={m.closing} mzn={m.closingMzn} exact={m.closingMznExact} showEur={showEur} /></td>

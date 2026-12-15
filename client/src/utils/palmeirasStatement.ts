@@ -105,6 +105,11 @@ export interface StatementLine {
   settledOn?: string | null
   /** Admin only: the stable id a settlement ticks (see StatementStay.ref). */
   ref?: string
+  /** A stay line: what the stay brought the Palmeiras at their price, before
+   *  our commission (« Won », gui 2026-12-15), in euros… */
+  won?: number
+  /** …and in meticals when their price is known (exact); null otherwise. */
+  wonMzn?: number | null
 }
 
 export interface StatementMonth {
@@ -295,6 +300,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtMznExact(price)} = ${fmtMznExact(mzn.gross)}`
           : `${period} · guest paid the Palmeiras ${nightsText(nights)} × ${fmtEurCents(s.price_per_night ?? 0)} = ${fmtEurCents(gross)}${mznNote(gross, s.check_in)}`,
         toUs, toPalmeiras: 0, mzn: mzn?.toUs ?? null,
+        won: gross, wonMzn: mzn?.gross ?? null,
         status: stayStatus(s, today), settledOn: s.settled_on ?? null, ref: s.ref,
       })
     } else {
@@ -305,6 +311,8 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
           ? `${period} · ${nightsText(nights)} × ${fmtMznExact(price)} − ${PALMEIRAS_COMMISSION_PCT}% = ${fmtMznExact(mzn.toPalmeiras)}`
           : `${period} · ${nightsText(nights)} × ${fmtEurCents(s.cost_per_night ?? 0)}${mznNote(s.cost_per_night ?? 0, s.check_in)}`,
         toUs: 0, toPalmeiras, mzn: mzn?.toPalmeiras ?? null,
+        // What we owe them is their price less our share: the price is the gain.
+        won: r2(toPalmeiras * 100 / (100 - PALMEIRAS_COMMISSION_PCT)), wonMzn: price > 0 ? price * nights : null,
         status: stayStatus(s, today), settledOn: s.settled_on ?? null, ref: s.ref,
       })
     }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import PalmeirasLedger from './PalmeirasLedger'
-import { buildStatement, stayInternal, type StatementInput, type StatementStay } from '../../utils/palmeirasStatement'
+import { buildStatement, stayInternal, withMznAmounts, type StatementInput, type StatementStay } from '../../utils/palmeirasStatement'
 
 const stay: StatementStay = {
   booking_number: 1, guest: 'Ann Martin', provisional: false, bungalow: 'B4',
@@ -50,6 +50,20 @@ describe('PalmeirasLedger', () => {
     expect(html).toContain('paid to the Palmeiras')
     expect(html).toContain('+30 €')                  // the commission
     expect(html).toContain('B4 −120 €')              // same bungalow: −150 € on the stay sold at 0 €, +30 €
+  })
+
+  it('« Won »: the Palmeiras price before our commission, per stay and per month; the rent row stands out', () => {
+    const priced: StatementStay = { ...stay, palmeiras_price_mzn: 4000 }                     // 3 nights → 12 000 won, 10 200 owed
+    const direct: StatementStay = { ...stay, paid_direct: true, price_per_night: null, cost_per_night: null, palmeiras_price_mzn: 5000, check_in: '2026-10-10', check_out: '2026-10-12' }
+    const html = renderToStaticMarkup(<PalmeirasLedger statement={buildStatement(withMznAmounts({ ...input, stays: [priced, direct] }), '2026-10-30')} eurMznRate={70} />)
+    expect(html).toContain('>Won<')
+    expect(html).toContain('12,000 MZN')
+    expect(html).toContain('10,200 MZN')
+    expect(html).toContain('10,000 MZN')            // direct stay: 2 × 5 000 won → 1 500 owed to BKC
+    expect(html).toContain('1,500 MZN')
+    expect(html).toContain('22,000 MZN')            // October total won
+    expect(html).toContain('bg-rose-50')            // the house rent
+    expect(html).toContain('bg-gray-50 dark:bg-gray-800/40')  // one row in two
   })
 
   it('without a rate, no metical equivalent is made up', () => {
