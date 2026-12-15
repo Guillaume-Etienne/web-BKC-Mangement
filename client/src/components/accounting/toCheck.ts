@@ -45,8 +45,37 @@ export const TO_CHECK_KINDS: { kind: ToCheckKind; label: string; hint: string }[
     hint: 'A room, lesson or rental with no price: the guest is billed nothing for it' },
 ]
 
-/** Shown when nothing was ever chosen: everything. */
-export const DEFAULT_TO_CHECK: ToCheckKind[] = TO_CHECK_KINDS.map(k => k.kind)
+export const ALL_TO_CHECK: ToCheckKind[] = TO_CHECK_KINDS.map(k => k.kind)
+
+/** One-click selections (gui, 2026-12-15: « c'est un peu le bordel… des boutons
+ *  pour pré-sélectionner ce qu'on utilisera le plus »). The checkboxes stay,
+ *  folded under « Choose… », for anything else. */
+export const TO_CHECK_PRESETS: { id: string; label: string; hint: string; kinds: ToCheckKind[] }[] = [
+  { id: 'daily',    label: '📅 Every day',
+    hint: 'Payments to verify, guests gone with a balance, stays soon with nothing paid',
+    kinds: ['unverified', 'left_owing', 'soon_no_payment'] },
+  { id: 'owed',     label: '💶 Owed to us',
+    hint: 'Everything guests and agencies still owe us',
+    kinds: ['left_owing', 'soon_no_payment', 'agency_uninvoiced', 'agency_unpaid'] },
+  { id: 'payments', label: '✓ Payments',
+    hint: 'Payments to verify, and the old ones to look at once',
+    kinds: ['unverified', 'review'] },
+  { id: 'agencies', label: '🤝 Agencies',
+    hint: 'Not invoiced yet, and invoices not paid',
+    kinds: ['agency_uninvoiced', 'agency_unpaid'] },
+  { id: 'all',      label: 'Everything',
+    hint: 'All the lists',
+    kinds: ALL_TO_CHECK },
+]
+
+/** Shown when nothing was ever chosen: the « Every day » preset. */
+export const DEFAULT_TO_CHECK: ToCheckKind[] = TO_CHECK_PRESETS[0].kinds
+
+/** The preset these ticked lists are exactly, if any (order does not matter). */
+export function matchingPreset(kinds: ToCheckKind[]): string | null {
+  const key = (ks: ToCheckKind[]) => [...ks].sort().join(',')
+  return TO_CHECK_PRESETS.find(p => key(p.kinds) === key(kinds))?.id ?? null
+}
 
 /** How many days ahead « Here soon, nothing paid » looks. */
 export const SOON_DAYS = 7
@@ -199,7 +228,7 @@ export function loadToCheckKinds(): ToCheckKind[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return DEFAULT_TO_CHECK
-    const known = new Set(DEFAULT_TO_CHECK)
+    const known = new Set(ALL_TO_CHECK)
     const kinds = (JSON.parse(raw) as string[]).filter((k): k is ToCheckKind => known.has(k as ToCheckKind))
     return kinds
   } catch {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildToCheck, countToCheck, DEFAULT_TO_CHECK } from './toCheck'
+import { buildToCheck, countToCheck, ALL_TO_CHECK, DEFAULT_TO_CHECK, TO_CHECK_PRESETS, matchingPreset } from './toCheck'
 import {
   mkData, mkBooking, mkClient, mkLesson, mkLessonPrices, mkRental, mkPayment, mkAgency, mkAgencyLine,
   mkAgencyInvoice, mkAgencyRateItem, mkHouseSetup, mkBookingRoom, mkBookingRoomPrice, mkParticipant,
@@ -125,8 +125,16 @@ describe('To check', () => {
       payments: [mkPayment({ id: 'x', is_verified: false, amount: 10 })],
     })
     const t = buildToCheck(data, TODAY)
-    expect(countToCheck(t, DEFAULT_TO_CHECK)).toBe(2)
+    expect(countToCheck(t, ALL_TO_CHECK)).toBe(2)
     expect(countToCheck(t, ['unverified'])).toBe(1)
     expect(countToCheck(t, [])).toBe(0)
+  })
+
+  it('presets: « Every day » by default, recognised whatever the order', () => {
+    expect(DEFAULT_TO_CHECK).toEqual(['unverified', 'left_owing', 'soon_no_payment'])
+    expect(matchingPreset(['soon_no_payment', 'unverified', 'left_owing'])).toBe('daily')
+    expect(matchingPreset(ALL_TO_CHECK)).toBe('all')
+    expect(matchingPreset(['unverified'])).toBeNull()
+    expect(new Set(TO_CHECK_PRESETS.map(p => p.id)).size).toBe(TO_CHECK_PRESETS.length)
   })
 })

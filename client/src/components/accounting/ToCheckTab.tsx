@@ -2,10 +2,10 @@
 // for us, each behind a checkbox remembered on this device. The lists come
 // from `buildToCheck` (toCheck.ts) — the tab's counter reads the same ones.
 // Before 2026-12-15 this tab was « UnverifiedPayments »: the first block.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Payment } from '../../types/database'
 import type { SharedAccountingData, AccountingHandlers } from './types'
-import { type ToCheckKind, type ToCheckLists, type BookingBalance, TO_CHECK_KINDS, SOON_DAYS } from './toCheck'
+import { type ToCheckKind, type ToCheckLists, type BookingBalance, TO_CHECK_KINDS, TO_CHECK_PRESETS, SOON_DAYS, matchingPreset, countToCheck } from './toCheck'
 import { fmtEur } from './utils'
 import { fmtDate } from '../../utils/dates'
 import { isDayVisitor } from '../../utils/dayVisitor'
@@ -62,6 +62,9 @@ export default function ToCheckTab({ data, handlers, lists, shown, onShownChange
   }
   const toggle = (k: ToCheckKind) =>
     onShownChange(shown.includes(k) ? shown.filter(x => x !== k) : TO_CHECK_KINDS.map(x => x.kind).filter(x => x === k || shown.includes(x)))
+  const preset = matchingPreset(shown)
+  // The checkboxes are the exception: folded unless the ticked lists match no button.
+  const [choosing, setChoosing] = useState(() => preset === null)
   const meta = (k: ToCheckKind) => TO_CHECK_KINDS.find(x => x.kind === k)!
   const sum = (xs: { due: number }[]) => xs.reduce((s, x) => s + x.due, 0)
 
@@ -214,6 +217,26 @@ export default function ToCheckTab({ data, handlers, lists, shown, onShownChange
 
   return (
     <div className="space-y-4">
+      <div className="bg-white dark:bg-gray-900 rounded-lg shadow px-3 py-2 flex flex-wrap items-center gap-2">
+        {TO_CHECK_PRESETS.map(p => {
+          const on = preset === p.id
+          const n = countToCheck(lists, p.kinds)
+          return (
+            <button key={p.id} onClick={() => onShownChange(p.kinds)} title={p.hint}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${on
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700'}`}>
+              {p.label}
+              <span className={`px-1.5 rounded-full text-xs font-bold ${on ? 'bg-white/90 text-blue-700' : n ? 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400' : 'bg-gray-200 dark:bg-gray-700 text-gray-400'}`}>{n}</span>
+            </button>
+          )
+        })}
+        <button onClick={() => setChoosing(c => !c)}
+          className={`ml-auto px-3 py-1.5 rounded-lg text-sm ${preset === null ? 'font-semibold text-blue-700 dark:text-blue-400' : 'text-gray-500 dark:text-gray-400'} hover:bg-gray-100 dark:hover:bg-gray-800`}>
+          {preset === null ? 'Custom' : 'Choose…'} {choosing ? '▴' : '▾'}
+        </button>
+      </div>
+      {choosing && (
       <div className="bg-white dark:bg-gray-900 rounded-lg shadow px-4 py-3 flex flex-wrap gap-x-5 gap-y-2">
         {TO_CHECK_KINDS.map(k => (
           <label key={k.kind} title={k.hint} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer select-none">
@@ -225,7 +248,8 @@ export default function ToCheckTab({ data, handlers, lists, shown, onShownChange
           </label>
         ))}
       </div>
-      {shown.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400 px-1">Tick a box above to see what is waiting.</p>}
+      )}
+      {shown.length === 0 && <p className="text-sm text-gray-500 dark:text-gray-400 px-1">Pick a button above, or tick a list under « Choose… ».</p>}
       {TO_CHECK_KINDS.filter(k => shown.includes(k.kind)).map(k => <div key={k.kind}>{blocks[k.kind]()}</div>)}
     </div>
   )
