@@ -55,6 +55,27 @@ export interface StatementStay {
   /** Admin only: the line's stable id, `stay:<booking_id>:<room_id>` — what a
    *  settlement ticks. Never sent to the Palmeiras (the RPC has no ids). */
   ref?: string
+  /** Part of a combined line (« simplified for the Palmeiras », 2026-12-15): no
+   *  line of its own — a group line stands for it — and its timeline bar shows
+   *  no amount. Its commission still counts in the month's adjustment. */
+  grouped?: boolean
+}
+
+/** A line that stands for several real ones in the Palmeiras' view (2026-12-15,
+ *  table palmeiras_line_group_lines): same balance, told simply. Written by
+ *  Claude in SQL; see PALMEIRAS_ACCOUNT.md § « Regroupements ». */
+export interface GroupLineInput {
+  date: string
+  side: 'to_bkc' | 'to_palmeiras'
+  /** The badge it wears: like a stay paid to them, a stay through BKC, or a free line. */
+  look: 'stay_direct' | 'stay_ours' | 'entry'
+  title: string
+  detail: string
+  amount: number
+  amount_mzn: number
+  won_mzn: number | null
+  /** Settled once every line it stands for is (the latest of their dates). */
+  settled_on?: string | null
 }
 
 /** Admin only, on every line kind: the stable id a settlement ticks, and the
@@ -81,9 +102,12 @@ export interface StatementInput {
   /** `rent_month` (2026-10-30e): the rent period this payment settles. `amount_mzn` (2026-11-08): what was paid. */
   /** `lines` (2026-12-04c): how many lines this payment settles; 0 = not tied to lines. */
   settlements: { id?: string; date: string; direction: 'us_to_palmeiras' | 'palmeiras_to_us'; amount: number; amount_mzn?: number | null; method: string | null; rent_month?: string | null; lines?: number }[]
+  /** Combined lines (2026-12-15): present only in the simplified view — the
+   *  share page's RPC, or the admin « Simplified » tab (applyLineGroups). */
+  group_lines?: GroupLineInput[]
 }
 
-export type LineKind = 'stay_ours' | 'stay_direct' | 'adjustment' | 'rent' | 'card' | 'entry'
+export type LineKind = 'stay_ours' | 'stay_direct' | 'adjustment' | 'rent' | 'card' | 'entry' | 'group'
 
 export interface StatementLine {
   key: string
@@ -110,6 +134,8 @@ export interface StatementLine {
   won?: number
   /** …and in meticals when their price is known (exact); null otherwise. */
   wonMzn?: number | null
+  /** A group line: the badge it wears. */
+  look?: GroupLineInput['look']
 }
 
 export interface StatementMonth {
@@ -194,6 +220,7 @@ export function withMznAmounts(input: StatementInput): StatementInput {
     entries:       input.entries.map(e => ({ ...e, amount: eur(e.amount_mzn, e.date ?? monthStart(e.month), e.amount) })),
     card_payments: input.card_payments.map(p => ({ ...p, amount: eur(p.amount_mzn, p.date, p.amount) })),
     settlements:   input.settlements.map(s => ({ ...s, amount: eur(s.amount_mzn, s.date, s.amount) })),
+    ...(input.group_lines ? { group_lines: input.group_lines.map(g => ({ ...g, amount: eur(g.amount_mzn, g.date, g.amount) })) } : {}),
   }
 }
 
@@ -293,6 +320,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
       autoCommission[month] = (autoCommission[month] ?? 0) + toUs
       const prev = month in autoCommissionMzn ? autoCommissionMzn[month] : 0
       autoCommissionMzn[month] = prev === null || !mzn ? null : r2(prev + mzn.toUs)
+      if (s.grouped) return   // a group line stands for it (its commission above still counts)
       lines.push({
         key: `stay-${i}`, date: s.check_in, kind: 'stay_direct', provisional: s.provisional,
         title: `Commission ${PALMEIRAS_COMMISSION_PCT}% — ${stayRef(s)}`,
@@ -304,6 +332,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
         status: stayStatus(s, today), settledOn: s.settled_on ?? null, ref: s.ref,
       })
     } else {
+      if (s.grouped) return   // a group line stands for it
       lines.push({
         key: `stay-${i}`, date: s.check_in, kind: 'stay_ours', provisional: s.provisional,
         title: `Bungalow rented through BKC — ${stayRef(s)}`,
@@ -383,6 +412,19 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
     })
   })
 
+  // Combined lines (simplified view only): each stands for several real lines.
+  ;(input.group_lines ?? []).forEach((g, i) => {
+    const rate = usableRate(statementRateOn(input, g.date))
+    lines.push({
+      key: `grp-${i}`, date: g.date, kind: 'group', look: g.look, provisional: false,
+      title: g.title, detail: g.detail,
+      toUs: g.side === 'to_bkc' ? r2(g.amount) : 0, toPalmeiras: g.side === 'to_palmeiras' ? r2(g.amount) : 0,
+      mzn: g.amount_mzn,
+      won: g.won_mzn && rate ? r2(g.won_mzn / rate) : 0, wonMzn: g.won_mzn,
+      settledOn: g.settled_on ?? null,
+    })
+  })
+
   // Each line keeps the rate of its own date: a new rate leaves it as it was.
   for (const l of lines) l.rate = usableRate(statementRateOn(input, l.date))
 
@@ -390,7 +432,7 @@ export function buildStatement(input: StatementInput, today: string = todayISO()
   // for next month must not weigh on the balance settled today.
   // (A rent is dated on the 15th its period starts, so the same rule covers it.)
   const isUpcoming = (l: StatementLine) =>
-    (l.kind === 'stay_ours' || l.kind === 'stay_direct' || l.kind === 'rent') && l.date > today
+    (l.kind === 'stay_ours' || l.kind === 'stay_direct' || l.kind === 'rent' || l.kind === 'group') && l.date > today
   const upcoming = lines.filter(isUpcoming).sort((a, b) => a.date.localeCompare(b.date))
   const due = lines.filter(l => !isUpcoming(l))
 
@@ -569,7 +611,7 @@ export function rowMzn(r: Pick<StatementLine, 'toUs' | 'toPalmeiras' | 'mzn' | '
 
 // Same day: what happened before what was paid for it.
 const KIND_ORDER: Record<LedgerKind, number> = {
-  rent: 0, stay_ours: 1, stay_direct: 2, card: 3, entry: 4, adjustment: 5, settlement: 6,
+  rent: 0, stay_ours: 1, stay_direct: 2, group: 2, card: 3, entry: 4, adjustment: 5, settlement: 6,
 }
 
 export function buildLedger(st: Statement): { months: LedgerMonth[]; upcoming: LedgerRow[] } {
@@ -622,6 +664,90 @@ export function buildLedger(st: Statement): { months: LedgerMonth[]; upcoming: L
     months,
     upcoming: st.upcoming.map(l => ({ ...l, balance: null, balanceMzn: null })),
   }
+}
+
+// ── Combined lines: « simplified for the Palmeiras » (2026-12-15) ───────────
+// Some real cases read badly on their side (gui, 2026-12-15: Magdalena paid
+// them 4 nights of B1, used 1, the other 3 went to Baptiste's B4 — three lines
+// that cancel out). A group hides a few real lines (by the same line_ref a
+// settlement ticks) and shows its own lines instead, for the same balance.
+// Applied by the RPC for the share page, by applyLineGroups for the admin
+// « Simplified » tab; the admin Table keeps the real lines. Groups are written
+// by Claude in SQL — PALMEIRAS_ACCOUNT.md § « Regroupements ».
+
+/** A group as the admin reads it (palmeiras_line_groups + _refs + _lines). */
+export interface LineGroup {
+  id: string
+  /** Internal: why the lines were combined. Never sent to the Palmeiras. */
+  note: string
+  /** The real lines it stands for: stay:<booking>:<room> · entry:<id> · card:<payment>. */
+  refs: string[]
+  lines: (Omit<GroupLineInput, 'settled_on'> & { position: number })[]
+}
+
+/** The latest settlement date when every line of the group is settled, else null
+ *  (same rule as the RPC). A line that no longer exists is never settled. */
+function groupSettledOn(g: LineGroup, settledOf: Map<string, string | null | undefined>): string | null {
+  const dates = g.refs.map(r => settledOf.get(r) ?? null)
+  return dates.length && dates.every(Boolean) ? (dates as string[]).sort()[dates.length - 1] : null
+}
+
+/** The admin input (with refs) as the Palmeiras' RPC gives it: grouped stays
+ *  flagged, grouped free lines and card payments dropped, the group lines added. */
+export function applyLineGroups(input: StatementInput, groups: LineGroup[]): StatementInput {
+  if (!groups.length) return input
+  const hidden = new Set(groups.flatMap(g => g.refs))
+  const settledOf = new Map<string, string | null | undefined>([
+    ...input.stays.map(x => [x.ref, x.settled_on] as const),
+    ...input.entries.map(x => [x.ref, x.settled_on] as const),
+    ...input.card_payments.map(x => [x.ref, x.settled_on] as const),
+  ].filter((x): x is readonly [string, string | null | undefined] => !!x[0]))
+  const isHidden = (ref?: string) => !!ref && hidden.has(ref)
+  return {
+    ...input,
+    stays: input.stays.map(x => (isHidden(x.ref) ? { ...x, grouped: true } : x)),
+    entries: input.entries.filter(x => !isHidden(x.ref)),
+    card_payments: input.card_payments.filter(x => !isHidden(x.ref)),
+    group_lines: groups
+      .flatMap(g => g.lines.map(l => ({ l, settled_on: groupSettledOn(g, settledOf) })))
+      .sort((x, y) => x.l.date.localeCompare(y.l.date) || x.l.position - y.l.position)
+      .map(({ l, settled_on }) => {
+        const rate = usableRate(statementRateOn(input, l.date))
+        return {
+          date: l.date, side: l.side, look: l.look, title: l.title, detail: l.detail,
+          amount: rate ? r2(l.amount_mzn / rate) : l.amount, amount_mzn: l.amount_mzn, won_mzn: l.won_mzn,
+          settled_on,
+        }
+      }),
+  }
+}
+
+export interface LineGroupGap {
+  group: LineGroup
+  /** What the real lines weigh, in meticals (+ owed to BKC, − owed to the Palmeiras). */
+  realMzn: number
+  /** What the group's own lines weigh. */
+  groupMzn: number
+  /** Real lines the group names that the statement no longer has (booking changed?). */
+  missing: string[]
+}
+
+/** Admin check: a group whose lines no longer add up to the real ones it hides
+ *  (a booking edited afterwards). The Palmeiras would read a wrong balance. */
+export function lineGroupGaps(full: Statement, groups: LineGroup[]): LineGroupGap[] {
+  const lines = [...full.months.flatMap(m => m.lines), ...full.upcoming]
+  const byRef = new Map(lines.filter(l => l.ref).map(l => [l.ref!, l]))
+  const out: LineGroupGap[] = []
+  for (const g of groups) {
+    const missing = g.refs.filter(r => !byRef.has(r))
+    const realMzn = r2(g.refs.reduce((t, r) => {
+      const l = byRef.get(r)
+      return l ? t + Math.sign(l.toUs - l.toPalmeiras) * (rowMzn(l) ?? 0) : t
+    }, 0))
+    const groupMzn = r2(g.lines.reduce((t, l) => t + (l.side === 'to_bkc' ? l.amount_mzn : -l.amount_mzn), 0))
+    if (missing.length || Math.abs(realMzn - groupMzn) >= 1) out.push({ group: g, realMzn, groupMzn, missing })
+  }
+  return out
 }
 
 // ── Admin only: what BKC earns on a stay ────────────────────────────────────

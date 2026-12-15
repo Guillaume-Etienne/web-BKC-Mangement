@@ -27,6 +27,8 @@ export const KIND_BADGE: Record<LedgerKind, { label: string; cls: string }> = {
   card:        { label: 'Card terminal',         cls: 'bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-300' },
   entry:       { label: 'Other',                 cls: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300' },
   settlement:  { label: 'Payment',               cls: 'bg-emerald-600 text-white' },
+  // A combined line wears the badge of its `look` (Row); this one is the fallback.
+  group:       { label: 'Combined',              cls: 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300' },
 }
 
 const signedEur = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtEurCents(Math.abs(n))}`
@@ -114,12 +116,12 @@ function InternalCells({ row }: { row: StayInternal | undefined }) {
   </>
 }
 
-function Row({ r, muted, striped, action, showEur, internals }: { r: LedgerRow; muted?: boolean; striped?: boolean; action?: ReactNode; showEur: boolean; internals?: StayInternals }) {
+function Row({ r, muted, striped, action, showEur, internals, groupNote }: { r: LedgerRow; muted?: boolean; striped?: boolean; action?: ReactNode; showEur: boolean; internals?: StayInternals; groupNote?: string }) {
   // A stay wears its status colour (the same everywhere: palmeirasStayStatus);
   // the other lines keep the badge of their kind.
   const b = r.status
     ? { label: STAY_STATUS_TEXT.en.short[r.status], cls: STAY_STATUS_CLS[r.status].pill }
-    : KIND_BADGE[r.kind]
+    : KIND_BADGE[r.kind === 'group' && r.look ? r.look : r.kind]
   const internal = internals?.[r.key]
   const mzn = rowMzn(r)
   const won = wonMzn(r)
@@ -138,6 +140,10 @@ function Row({ r, muted, striped, action, showEur, internals }: { r: LedgerRow; 
           {r.provisional && <span className="px-1.5 py-0.5 rounded text-[11px] bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300">Provisional</span>}
           {r.settledOn && <span className="px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-600 text-white whitespace-nowrap">✓ Settled {fmtDate(r.settledOn)}</span>}
           <span className="font-medium text-gray-800 dark:text-gray-200">{r.title}</span>
+          {groupNote !== undefined && (
+            <span className="px-1.5 py-0.5 rounded text-[11px] bg-sky-100 dark:bg-sky-900/40 text-sky-800 dark:text-sky-300 whitespace-nowrap"
+              title={`The Palmeiras sees a combined line instead of this one. ${groupNote}`}>🔗 Combined for the Palmeiras</span>
+          )}
           {action}
         </div>
         {r.detail && <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{r.detail}</div>}
@@ -165,9 +171,12 @@ interface Props {
   stayInternals?: StayInternals
   /** Admin only: an action on each payment row (delete). */
   settlementAction?: (id: string) => ReactNode
+  /** Admin only, full table: line_ref → note of the group that combines it for
+   *  the Palmeiras (2026-12-15) — those rows get a « Combined » badge. */
+  groupedRefs?: Map<string, string>
 }
 
-export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur = false, stayInternals, settlementAction }: Props) {
+export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur = false, stayInternals, settlementAction, groupedRefs }: Props) {
   const { months, upcoming } = buildLedger(statement)
   const today = todayISO()
   const th = 'px-3 py-2 text-xs font-semibold uppercase tracking-wide'
@@ -195,7 +204,7 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
             {months.length === 0 && (
               <tr><td colSpan={cols} className="px-3 py-6 text-center text-gray-400 italic">Nothing recorded yet.</td></tr>
             )}
-            {months.map(m => (<FragmentMonth key={m.month} m={m} showEur={showEur} cols={cols} internals={stayInternals} settlementAction={settlementAction} />))}
+            {months.map(m => (<FragmentMonth key={m.month} m={m} showEur={showEur} cols={cols} internals={stayInternals} settlementAction={settlementAction} groupedRefs={groupedRefs} />))}
 
             {/* Today */}
             <tr className="bg-teal-600 text-white">
@@ -214,7 +223,7 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
                   Upcoming — not in the balance yet
                 </td>
               </tr>
-              {upcoming.map((r, i) => <Row key={r.key} r={r} muted striped={i % 2 === 1} showEur={showEur} internals={stayInternals} />)}
+              {upcoming.map((r, i) => <Row key={r.key} r={r} muted striped={i % 2 === 1} showEur={showEur} internals={stayInternals} groupNote={r.ref ? groupedRefs?.get(r.ref) : undefined} />)}
             </>)}
           </tbody>
         </table>
@@ -234,12 +243,13 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
   )
 }
 
-function FragmentMonth({ m, showEur, cols, internals, settlementAction }: {
+function FragmentMonth({ m, showEur, cols, internals, settlementAction, groupedRefs }: {
   m: ReturnType<typeof buildLedger>['months'][number]
   showEur: boolean
   cols: number
   internals?: StayInternals
   settlementAction?: (id: string) => ReactNode
+  groupedRefs?: Map<string, string>
 }) {
   const summary = internals ? summarizeInternals(m.rows.map(r => internals[r.key])) : null
   // A commission adjustment belongs to no stay, but it is margin all the same.
@@ -254,7 +264,7 @@ function FragmentMonth({ m, showEur, cols, internals, settlementAction }: {
       <td colSpan={cols} className="px-3 py-1.5 font-semibold text-gray-800 dark:text-gray-200">{fmtMonthLong(m.month)}</td>
     </tr>
     {m.rows.map((r, i) => (
-      <Row key={r.key} r={r} striped={i % 2 === 1} showEur={showEur} internals={internals}
+      <Row key={r.key} r={r} striped={i % 2 === 1} showEur={showEur} internals={internals} groupNote={r.ref ? groupedRefs?.get(r.ref) : undefined}
         action={r.kind === 'settlement' && r.settlementId && settlementAction ? settlementAction(r.settlementId) : undefined} />
     ))}
     <tr className={`align-top bg-gray-50 dark:bg-gray-800/50 ${summary?.byBungalow.length ? 'border-b border-gray-200 dark:border-gray-700' : 'border-b-2 border-gray-300 dark:border-gray-600'}`}>

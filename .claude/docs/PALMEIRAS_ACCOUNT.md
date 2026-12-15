@@ -1,5 +1,49 @@
 # Compte Palmeiras
 
+## Regroupements « simplifiés pour le Palmeiras » + vue Table lisible — codé le 2026-12-15 (migration `2026-12-15_palmeiras_line_groups`)
+
+**Vue Table (commit `14eafb9`)** : une ligne sur deux grisée, **loyer de notre maison en rose** (barre rose à gauche),
+colonne **Won** avant « Owed to BKC » = ce qu'un séjour rapporte au Palmeiras **à son prix, avant nos 15 %**
+(`StatementLine.won` / `wonMzn` : payé chez eux = nuits × prix ; vendu par nous = nuits × prix, dont on leur doit 85 %).
+Séjours seulement (le loyer n'y est pas — gui à trancher s'il le veut). Total Won par mois.
+Onglet admin **👁 Simplified** (3ᵉ bouton à côté de Timeline / Table) = le tableau **exactement comme le voit le Palmeiras** (sans Billed/Margin, sans actions).
+
+**Pourquoi les regroupements** (gui, 15/12) : un cas réel illisible pour eux. #92/#100 : la cliente a payé au Palmeiras
+4 nuits de B1 (16 000 MZN), n'en a utilisé qu'une ; les 3 autres ont servi au B4 de #90, vendu par nous 5 nuits.
+Relevé = 3 lignes qui se compensent (#100 commission 600 · ligne libre +12 000 · #90 −17 000 → on leur doit 4 400).
+gui : « pour nous à garder comme ça », mais eux lisent **2 lignes** : « 4 nuits payées chez vous (B1 puis B4) → 2 400 à BKC,
+Won 16 000 » et « B4 : 2 nuits de plus par BKC → 6 800 au Palmeiras, Won 8 000 ». Même solde, 4 400.
+
+**Mécanisme (réutilisable, saisi par Claude en SQL — pas de formulaire, décision gui « clairement par toi »)** :
+- `palmeiras_line_groups` (note interne : pourquoi — jamais envoyée) → `palmeiras_line_group_refs` (les vraies lignes
+  remplacées, **même `line_ref` que les règlements** : `stay:<booking>:<room>`, `entry:<id>`, `card:<payment>` ; UNIQUE ;
+  pas de `rent:`/`adj:`, la frise et la commission réelle en dépendent) → `palmeiras_line_group_lines` (date, `side`
+  `to_bkc`|`to_palmeiras`, `look` = badge `stay_direct`|`stay_ours`|`entry`, `title`, `detail`, `amount_mzn`, `amount` €, `won_mzn`).
+  Admin seulement (RLS authenticated, REVOKE anon).
+- **Où ça s'applique** : RPC `palmeiras_statement()` (page partagée) et `applyLineGroups()` (onglet Simplified). Notre **Table
+  reste détaillée**, avec un badge bleu « 🔗 Combined for the Palmeiras » (survol = la note) sur les lignes regroupées.
+  Un séjour regroupé : **plus de ligne à lui** mais reste dans `stays` (`grouped: true`) → la **frise** garde sa barre
+  **sans montant** (« Counted in a combined line — see the Table ») ; sa commission compte toujours dans l'ajustement du mois
+  (donc l'ajustement est identique dans les deux vues). Ligne libre / paiement CB regroupés : **non envoyés** au Palmeiras.
+- **« ✓ Settled »** d'une ligne de remplacement = quand **toutes** les vraies lignes qu'elle remplace sont cochées dans un
+  règlement (date = la plus récente). Rien à faire : on continue de cocher les vraies lignes comme avant.
+- **Garde-fou** : `lineGroupGaps()` → bandeau rouge en tête du relevé admin si la somme des lignes de remplacement ≠ celle
+  des vraies lignes (résa modifiée après coup) ou si une vraie ligne a disparu. → me demander de corriger le regroupement.
+  Limite connue : le contrôle compare les montants, pas les dates (un séjour regroupé encore « Upcoming » alors que sa ligne
+  de remplacement est passée décalerait le solde du Palmeiras jusqu'à son arrivée) — dater les lignes de remplacement en conséquence.
+- **Exports** (feuilles imprimables) : **non concernés**, ils lisent toujours les vraies lignes (montants en option, décochés par défaut).
+- Code : `utils/palmeirasStatement.ts` (§ « Combined lines » : `LineGroup`, `applyLineGroups`, `lineGroupGaps` ; kind `group`),
+  `hooks/usePalmeirasLineGroups.ts`, `PalmeirasLedger` (`groupedRefs`), `PalmeirasTimeline` (`grouped`), `PalmeirasStatementView`
+  (`simplifiedStatement`, `groupGaps`), `PalmeirasTab`. Tests : `utils/palmeirasLineGroups.test.ts` (le cas réel, anonymisé).
+
+**Créer un regroupement (recette Claude)** : 1) lire les vraies lignes et leurs refs (`stay:` = `booking_rooms` booking_id +
+room_id ; `entry:` = `palmeiras_entries.id`) ; 2) calculer leur solde en MZN (+ dû à BKC, − dû au Palmeiras) ; 3) écrire
+1 à n lignes de remplacement **de même somme**, `amount` € = MZN ÷ taux de la date (`eur_mzn_rates`) ; 4) INSERT dans les
+3 tables (une transaction) ; 5) vérifier : pas de bandeau rouge, onglet Simplified, solde inchangé. Supprimer un regroupement :
+`DELETE FROM palmeiras_line_groups WHERE id = …` (CASCADE) → tout redevient comme avant. ⚠️ Ne jamais en créer en PROD
+**avant que le code soit en ligne** : l'ancien bundle ignore `group_lines` mais la RPC retire déjà les lignes libres
+regroupées → solde faux sur leur page.
+
 ## Meticals comme base — codé le 2026-11-08 (migration `2026-11-08_palmeiras_mzn_base`)
 
 gui : « ils sont QUE en meticals ». Le compte se tient en MZN ; les euros ne sont plus qu'un équivalent.

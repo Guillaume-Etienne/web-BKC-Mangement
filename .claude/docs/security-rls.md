@@ -70,6 +70,9 @@ Conséquence : quelqu'un qui extrait la clé `anon` du bundle peut taper `GET /r
   `palmeiras_settlement_items` (2026-12-04c, « X réglé le Y ») : admin seulement, REVOKE ALL anon. La RPC rend
   la DATE de règlement (`settled_on`) par ligne et le nombre de lignes par règlement, jamais les `line_ref` (ids internes).
   `palmeiras_open_since()` (2026-12-04d, accueil) : SECURITY INVOKER, EXECUTE pour authenticated seulement (anon → 42501 vérifié TEST+PROD).
+  `palmeiras_line_groups` / `_refs` / `_lines` (2026-12-15, regroupements « simplifiés pour le Palmeiras ») : admin seulement,
+  REVOKE ALL anon (curl TEST → 42501). La RPC rend `stays[].grouped`, `group_lines[]` (date, côté, badge, textes, montants,
+  Won, `settled_on`) et retire les lignes libres / CB regroupées — jamais la note interne ni les `line_ref`.
 - Token `quote` (2026-12-10c, devis client) : **aucune table ouverte**. La page lit `quote_share()`
   (SECURITY DEFINER, EXECUTE anon+authenticated, REVOKE PUBLIC) : type `quote` + `params.quote_id` uniquement,
   et ne rend que `quotes.client_snapshot` — une copie **déjà calculée et sûre** écrite par l'admin à l'envoi

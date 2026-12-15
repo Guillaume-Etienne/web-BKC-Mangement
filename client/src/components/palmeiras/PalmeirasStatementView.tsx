@@ -8,8 +8,8 @@
 import type { ReactNode } from 'react'
 import { fmtDate } from '../../utils/dates'
 import {
-  type Statement, type StatementInput, type StayInternals, PALMEIRAS_COMMISSION_PCT, RENT_PERIOD_DAY,
-  fmtEurCents, fmtMzn, balanceSentence, balanceSentenceMzn, rowMzn, openSummary,
+  type Statement, type StatementInput, type StayInternals, type LineGroupGap, PALMEIRAS_COMMISSION_PCT, RENT_PERIOD_DAY,
+  fmtEurCents, fmtMznExact, fmtMzn, balanceSentence, balanceSentenceMzn, rowMzn, openSummary,
 } from '../../utils/palmeirasStatement'
 import { STAY_STATUS_CLS, STAY_STATUS_TEXT } from '../../utils/palmeirasStayStatus'
 import { usePref } from '../../pages/taxiShareUI'
@@ -44,9 +44,16 @@ interface Props {
   /** Admin only: the timeline shows this bungalow alone, until « Show all ». */
   focusBungalow?: string | null
   onClearFocus?: () => void
+  /** Admin only (2026-12-15): the statement with the combined lines, as the
+   *  Palmeiras reads it — shown by the « Simplified » tab. */
+  simplifiedStatement?: Statement
+  /** Admin only: line_ref → note of the group that combines it (badge in the Table). */
+  groupedRefs?: Map<string, string>
+  /** Admin only: groups that no longer add up — the Palmeiras would read a wrong balance. */
+  groupGaps?: LineGroupGap[]
 }
 
-export default function PalmeirasStatementView({ statement: st, input, eurMznRate, stayInternals, settlementAction, settlementControls, onAddRent, onPayRent, defaultRentMzn, onOpenBooking, focusBungalow, onClearFocus }: Props) {
+export default function PalmeirasStatementView({ statement: st, input, eurMznRate, stayInternals, settlementAction, settlementControls, onAddRent, onPayRent, defaultRentMzn, onOpenBooking, focusBungalow, onClearFocus, simplifiedStatement, groupedRefs, groupGaps }: Props) {
   const [prefView, setPrefView] = usePref<View>('palmeiras_view', 'timeline')
   // One bungalow asked for: its row on the timeline; the table drops the filter.
   const view: View = focusBungalow ? 'timeline' : prefView === 'simple' && !stayInternals ? 'table' : prefView
@@ -108,6 +115,20 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
         )}
       </div>
 
+      {groupGaps && groupGaps.length > 0 && (
+        <div className="rounded-xl border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-sm text-red-800 dark:text-red-300 print:hidden">
+          <p className="font-semibold">⚠️ Combined lines no longer match the real ones: the Palmeiras sees a wrong balance. Ask Claude to fix them.</p>
+          <ul className="mt-1 list-disc pl-5">
+            {groupGaps.map(g => (
+              <li key={g.group.id}>
+                {g.group.note} — real lines {fmtMznExact(g.realMzn)}, combined lines {fmtMznExact(g.groupMzn)}
+                {g.missing.length > 0 && ` · ${g.missing.length} line${g.missing.length > 1 ? 's' : ''} no longer found`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {SHOW_OPEN_SINCE && <PalmeirasOpenSince open={openSummary(st)} showEur={showEur} />}
 
       {/* View + currency */}
@@ -159,10 +180,10 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
           )}
         </section>
       </>) : view === 'simple' ? (
-        <PalmeirasLedger statement={st} eurMznRate={rate} showEur={showEur} />
+        <PalmeirasLedger statement={simplifiedStatement ?? st} eurMznRate={rate} showEur={showEur} />
       ) : (<>
         {settlementControls && <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">{settlementControls}</div>}
-        <PalmeirasLedger statement={st} eurMznRate={rate} showEur={showEur} stayInternals={stayInternals} settlementAction={settlementAction} />
+        <PalmeirasLedger statement={st} eurMznRate={rate} showEur={showEur} stayInternals={stayInternals} settlementAction={settlementAction} groupedRefs={groupedRefs} />
       </>)}
 
       {/* How to read it */}

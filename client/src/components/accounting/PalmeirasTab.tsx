@@ -7,9 +7,10 @@ import { thisMonthISO, todayISO, addDaysISO, fmtDate } from '../../utils/dates'
 import { supabase } from '../../lib/supabase'
 import { useTable } from '../../hooks/useSupabase'
 import { rateOn } from '../../utils/exchangeRates'
-import { buildStatement, rentPeriod, monthEnd, stayAmounts, fmtMznExact, PALMEIRAS_COMMISSION_PCT, settlableLines, netOfLines, type StatementLine } from '../../utils/palmeirasStatement'
+import { buildStatement, rentPeriod, monthEnd, stayAmounts, fmtMznExact, PALMEIRAS_COMMISSION_PCT, settlableLines, netOfLines, applyLineGroups, lineGroupGaps, type StatementLine } from '../../utils/palmeirasStatement'
 import { usePalmeirasSettlements } from '../../hooks/usePalmeirasSettlements'
 import PalmeirasStatementView from '../palmeiras/PalmeirasStatementView'
+import { usePalmeirasLineGroups } from '../../hooks/usePalmeirasLineGroups'
 import PalmeirasExports from '../palmeiras/PalmeirasExports'
 import MonthInput from '../common/MonthInput'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -366,6 +367,12 @@ export default function PalmeirasTab({ data, handlers, focusBungalow, onClearFoc
 
   const statementInput = useMemo(() => statementInputFromData(data, settlements, settlementItems), [data, settlements, settlementItems])
   const statement = useMemo(() => buildStatement(statementInput), [statementInput])
+  // Combined lines (2026-12-15): our Table keeps the real lines; « Simplified »
+  // and the share page show the groups instead, for the same balance.
+  const lineGroups = usePalmeirasLineGroups()
+  const simplifiedStatement = useMemo(() => buildStatement(applyLineGroups(statementInput, lineGroups)), [statementInput, lineGroups])
+  const groupedRefs = useMemo(() => new Map(lineGroups.flatMap(g => g.refs.map(r => [r, g.note] as const))), [lineGroups])
+  const groupGaps = useMemo(() => lineGroupGaps(statement, lineGroups), [statement, lineGroups])
   // The lines the open form may tick: the open ones, and those of the payment edited.
   const editedRefs = useMemo(() => new Set(editingSettlement
     ? settlementItems.filter(i => i.settlement_id === editingSettlement.id).map(i => i.line_ref) : []), [editingSettlement, settlementItems])
@@ -652,6 +659,7 @@ export default function PalmeirasTab({ data, handlers, focusBungalow, onClearFoc
           input={statementInput}
           eurMznRate={data.eurMznRate}
           stayInternals={stayInternals}
+          simplifiedStatement={simplifiedStatement} groupedRefs={groupedRefs} groupGaps={groupGaps}
           defaultRentMzn={DEFAULT_RENT_MZN}
           focusBungalow={focusBungalow} onClearFocus={onClearFocus}
           // A stay card → its booking (the share page has numbers, not ids)

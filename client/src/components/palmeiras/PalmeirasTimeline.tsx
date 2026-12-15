@@ -43,11 +43,16 @@ function stayTitle(input: StatementInput, s: StatementStay, showEur: boolean): s
   const a = stayAmounts(s)
   const head = `${stayRef(s)} — ${s.bungalow}, ${a.nights} night${a.nights === 1 ? '' : 's'}${s.provisional ? ' (provisional)' : ''}`
   const eur = (n: number) => (showEur ? ` (≈ ${fmtEurCents(n)})` : '')
+  // Combined for the Palmeiras (2026-12-15): its amount lives in a group line.
+  if (s.grouped) return `${head}\n${GROUPED_TEXT}`
   const money = stayMoney(input, s)
   return s.paid_direct
     ? `${head}\nGuest paid the Palmeiras ${a.mzn ? fmtMznExact(a.mzn.gross) : fmtEurCents(a.gross)} → ${PALMEIRAS_COMMISSION_PCT}% owed to BKC: ${money}${eur(a.toUs)}`
     : `${head}\nGuest paid BKC → owed to the Palmeiras: ${money}${eur(a.toPalmeiras)}`
 }
+
+/** A stay combined with others into one simple line (simplified view only). */
+const GROUPED_TEXT = 'Counted in a combined line — see the Table'
 
 interface Props {
   input: StatementInput
@@ -233,11 +238,11 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
                           ${s.provisional ? 'opacity-70 outline-2 outline-dashed outline-offset-[-2px] outline-white/80' : ''}`}>
                         {short ? (<>
                           <span className="text-[11px] font-semibold">#{s.booking_number}</span>
-                          <span className={`${nights === 1 ? 'text-[9px]' : 'text-[11px]'} tabular-nums`}>{amount.replace(/ (MZN|€)$/, '').replace('≈ ', '≈')}</span>
+                          {!s.grouped && <span className={`${nights === 1 ? 'text-[9px]' : 'text-[11px]'} tabular-nums`}>{amount.replace(/ (MZN|€)$/, '').replace('≈ ', '≈')}</span>}
                         </>) : (<>
                           <span className="text-xs font-semibold truncate">{s.guest || `#${s.booking_number}`}</span>
                           <span className="text-[11px] truncate opacity-95">
-                            #{s.booking_number} · {amount} {s.paid_direct ? 'BKC' : 'Palm.'}
+                            #{s.booking_number}{s.grouped ? '' : <> · {amount} {s.paid_direct ? 'BKC' : 'Palm.'}</>}
                           </span>
                         </>)}
                       </button>
@@ -372,10 +377,12 @@ function StayCard({ s, input, showEur, today, onClose, onOpenBooking }: {
           {row('Dates', `${fmtDate(s.check_in)} → ${fmtDate(s.check_out)}`)}
           {row('Nights', a.nights)}
           {row('Guest paid', s.paid_direct ? 'the Palmeiras' : 'BKC')}
-          {s.paid_direct
+          {s.grouped
+            ? row('Between us', GROUPED_TEXT)
+            : s.paid_direct
             ? row(`${PALMEIRAS_COMMISSION_PCT}% owed to BKC`, `${money}${eur(a.toUs)}`)
             : row('Owed to the Palmeiras', `${money}${eur(a.toPalmeiras)}`)}
-          {s.paid_direct && row('Guest paid the Palmeiras', a.mzn ? fmtMznExact(a.mzn.gross) : fmtEurCents(a.gross))}
+          {s.paid_direct && !s.grouped && row('Guest paid the Palmeiras', a.mzn ? fmtMznExact(a.mzn.gross) : fmtEurCents(a.gross))}
           {row('Settled', s.settled_on ? `✓ ${fmtDate(s.settled_on)}` : st === 'upcoming' ? 'not due yet' : 'not yet')}
         </dl>
         {onOpenBooking && (
