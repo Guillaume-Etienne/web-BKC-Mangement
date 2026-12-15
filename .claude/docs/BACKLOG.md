@@ -5,8 +5,8 @@
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
 ## 📋 2026-12-15 — Palmeiras : vue Table lisible + regroupements « simplifiés pour le Palmeiras » (détail : PALMEIRAS_ACCOUNT.md § en tête)
-- Code : `14eafb9` (lignes alternées, loyer en rose, colonne Won, onglet Simplified) + commit regroupements — **gui doit pousser**, jamais vus à l'écran.
-- Migration `2026-12-15_palmeiras_line_groups` : TEST ✅ (curl anon 42501 sur les 3 tables, RPC testée avec un jeton temporaire, annulé) · **PROD : à passer** (la confirmation a expiré le 15/12) — à passer AVANT le push (l'onglet lit les tables).
+- Code : `14eafb9` (lignes alternées, loyer en rose, colonne Won, onglet Simplified) + `62244e5` regroupements — **gui doit pousser**, jamais vus à l'écran.
+- Migration `2026-12-15_palmeiras_line_groups` : TEST ✅ (curl anon 42501 sur les 3 tables, RPC testée avec un jeton temporaire, annulé) · **PROD ✅ 15/12** (même md5 que TEST, curl anon 42501 ×3, RPC sans jeton → null, RPC avec le jeton Palmeiras OK : group_lines vide).
 - **Après le push seulement** : créer en PROD le regroupement #100 + #90 + ligne libre `3c349805…` → 2 lignes (10/12 : 4 nuits payées chez eux, 2 400 à BKC, Won 16 000 · 14/12 : B4 2 nuits de plus par BKC, 6 800 au Palmeiras, Won 8 000). Solde inchangé 4 400. ⚠️ Pas avant : l'ancien bundle afficherait un solde faux.
 - À trancher (gui) : le loyer dans la colonne Won ? « Won » ou « Earned » ?
 
