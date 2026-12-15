@@ -4,6 +4,15 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🏠 2026-12-15 — Loyer de la maison louée au Palmeiras : 10 000 → 25 000 MZN/mois (décision gui) — **corrigé en PROD le 15/12 (accord gui)** ✅
+- **Fait (15/12, PROD, accord gui)** : `palmeiras_rents` 2026-09/-10/-11 passés de 10 000 à **25 000 MZN** (357,14 €) + ligne **2026-12 ajoutée** (25 000 MZN). gui : **rien payé au Palmeiras à ce jour**. Relevé Palmeiras vu à l'écran (Chrome) : **BKC doit 113 000 MZN** (≈ 1 614 €). Restent les loyers 15/01 et 15/02 à saisir, 25 000 chacun. Les notes des lignes disent « passé de 10 000 à 25 000 ».
+- (historique ci-dessous, écrit avant la correction)
+- Fait (gui, 15/12) : le loyer de la maison que BKC loue au Palmeiras est de **25 000 MZN/mois dès le début de saison** (15/09), au lieu de 10 000. Surcoût pour BKC = **15 000 MZN/mois**.
+- Saison retenue : 15/09 → 15/03 = **6 loyers** (15/09, 15/10, 15/11, 15/12, 15/01, 15/02) → surcoût de saison **90 000 MZN ≈ 1 286 €** (à 70 MZN/€, taux unique de `eur_mzn_rates`). Déjà « écoulé » : 3 loyers = 45 000 MZN ; à venir : 3 loyers à 25 000 = 75 000 MZN.
+- État PROD (lu le 15/12, Chrome + SQL) : `palmeiras_rents` = 3 lignes **à 10 000 MZN** (2026-09, -10, -11, 142,86 € chacune) ; loyer 15/12→15/01 non saisi. Relevé Palmeiras : « BKC doit 43 000 MZN », aucun paiement enregistré, aucun loyer coché payé.
+- Si les 3 loyers saisis sont corrigés à 25 000 : le solde dû au Palmeiras passe de 43 000 à **88 000 MZN** (+45 000). Avant toute correction : demander à gui si l'un de ces loyers a déjà été **payé** à 10 000 (auquel cas il reste 15 000 à devoir, pas 25 000 à payer) et vérifier le champ `amount` en € (142,86 = 10 000/70).
+- **À faire, sur accord de gui seulement** : corriger/saisir les loyers à 25 000 MZN (`palmeiras_rents`, mois 09 à 11 + 12) ; relire l'impact sur « Net Palmeiras » et sur le résultat de saison.
+
 ## 💶 2026-12-09 — Devis (Quotes) — étapes 1-3 livrées et **poussées** (10/12) — vue à l'écran TEST + PROD (Claude in Chrome, 09/12) ✅
 - Tour TEST : création, catalogue (paliers Kruger « fits »), 2 options, qty tapée + ↺, mode Adekua (1 380 → +188,18, BKC net conservé), liste, Options (USD, Agencies), suppression. Corrigé au passage (`467b7d1`) : largeurs de la grille, ordre du catalogue, retour en haut.
 - 1er vrai devis PROD : **Q-1** (demande Thierry, Adékua) — 10 nuits, transferts, options San Martinho / Sunset avec **prix des nuits à 0 € à compléter** (San Martinho n'a aucun prix en base, « Sunset » n'existe pas comme logement). Cours non ajoutés.
