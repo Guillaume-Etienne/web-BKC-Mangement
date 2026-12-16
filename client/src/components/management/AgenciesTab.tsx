@@ -206,7 +206,7 @@ function RateItemAddForm({ agencyId, onAdd }: RateItemAddFormProps) {
         )}
         <div className={category === 'lesson' ? '' : 'col-span-2'}>
           <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Price (€)</label>
-          <input type="number" min="0" step="1" value={price} required placeholder="e.g. 450"
+          <input type="number" min="0" step="any" value={price} required placeholder="e.g. 450"
             onChange={e => setPrice(e.target.value)}
             className="w-full text-sm border rounded px-2 py-1.5" />
         </div>
@@ -341,7 +341,7 @@ function RateItemEditForm({ item, onSave, onCancel }: RateItemEditFormProps) {
         )}
         <label className="text-xs text-gray-500 dark:text-gray-400">
           Price €
-          <input type="number" min="0" step="1" value={price} required onChange={e => setPrice(e.target.value)}
+          <input type="number" min="0" step="any" value={price} required onChange={e => setPrice(e.target.value)}
             className="ml-1 w-24 px-2 py-1 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200" />
         </label>
         <div className="ml-auto flex gap-1">

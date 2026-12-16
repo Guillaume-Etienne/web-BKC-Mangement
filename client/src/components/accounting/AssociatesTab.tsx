@@ -89,7 +89,7 @@ function TransferForm({ associates, onAdd, onCancel }: TransferFormProps) {
         </div>
         <div>
           <label className={labelCls}>{i18n.accounting.bf_amount_eur[lang]}</label>
-          <input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)}
+          <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)}
             placeholder="0.00" autoFocus className={inputCls} />
         </div>
       </div>

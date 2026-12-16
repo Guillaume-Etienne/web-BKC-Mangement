@@ -12,6 +12,7 @@ import { tripTravel, type TravelFields } from '../../utils/travelMode'
 import TravelBadge from '../common/TravelBadge'
 import Modal from '../common/Modal'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 function statusConfig(lang: Lang): Record<TaxiTripStatus, { label: string; row: string; badge: string }> {
   return {
@@ -215,20 +216,20 @@ function EditModal({ trip, drivers, bookings, bookingParticipants, pricingDefaul
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Persons</label>
-              <input type="number" min="1" value={trip.nb_persons}
-                onChange={e => onChange({ nb_persons: parseInt(e.target.value) || 1 })}
+              <NumInput empty={1} int min="1" value={trip.nb_persons}
+                onValue={n => onChange({ nb_persons: n })}
                 className="w-full text-sm border rounded px-2 py-1.5" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Luggage</label>
-              <input type="number" min="0" value={trip.nb_luggage}
-                onChange={e => onChange({ nb_luggage: parseInt(e.target.value) || 0 })}
+              <NumInput int min="0" value={trip.nb_luggage}
+                onValue={n => onChange({ nb_luggage: n })}
                 className="w-full text-sm border rounded px-2 py-1.5" />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Boardbags</label>
-              <input type="number" min="0" value={trip.nb_boardbags}
-                onChange={e => onChange({ nb_boardbags: parseInt(e.target.value) || 0 })}
+              <NumInput int min="0" value={trip.nb_boardbags}
+                onValue={n => onChange({ nb_boardbags: n })}
                 className="w-full text-sm border rounded px-2 py-1.5" />
             </div>
           </div>
@@ -245,20 +246,20 @@ function EditModal({ trip, drivers, bookings, bookingParticipants, pricingDefaul
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">Client price (EUR) *</label>
-                <input type="number" min="0" step="1" value={trip.price_eur}
-                  onChange={e => onChange({ price_eur: parseFloat(e.target.value) || 0 })}
+                <NumInput min="0" value={trip.price_eur}
+                  onValue={n => onChange({ price_eur: n })}
                   className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-blue-900 dark:text-blue-400" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-amber-700 dark:text-amber-400 mb-1">Driver payment (MZN) *</label>
-                <input type="number" min="0" value={trip.price_driver_mzn}
-                  onChange={e => onChange({ price_driver_mzn: parseInt(e.target.value) || 0 })}
+                <NumInput int min="0" value={trip.price_driver_mzn}
+                  onValue={n => onChange({ price_driver_mzn: n })}
                   className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-amber-900 dark:text-amber-400" />
               </div>
               <div>
                 <label className="block text-xs font-medium text-purple-700 dark:text-purple-400 mb-1">Manager commission (MZN) *</label>
-                <input type="number" min="0" value={trip.margin_manager_mzn}
-                  onChange={e => onChange({ margin_manager_mzn: parseInt(e.target.value) || 0 })}
+                <NumInput int min="0" value={trip.margin_manager_mzn}
+                  onValue={n => onChange({ margin_manager_mzn: n })}
                   className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-purple-900 dark:text-purple-400" />
               </div>
             </div>

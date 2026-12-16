@@ -161,7 +161,7 @@ export default function EditRentalModal({
             </div>
             <div className="w-24">
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Price (€)</label>
-              <input type="number" min="0" step="0.5"
+              <input type="number" min="0" step="any"
                 value={price} onChange={e => setPrice(e.target.value)}
                 className="w-full text-sm border rounded px-2 py-1.5 text-right font-semibold" />
             </div>

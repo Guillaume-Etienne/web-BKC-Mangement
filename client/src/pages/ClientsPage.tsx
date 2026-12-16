@@ -821,7 +821,7 @@ export default function ClientsPage({ onNavigate, initialClientId, onClientOpene
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Mate's rate €/h</label>
-                      <input type="number" min={0} step="0.5" placeholder="Official prices"
+                      <input type="number" min={0} step="any" placeholder="Official prices"
                         value={formData.custom_lesson_rate ?? ''}
                         onChange={(e) => setFormData({ ...formData, custom_lesson_rate: e.target.value === '' ? null : parseFloat(e.target.value) })}
                         className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />

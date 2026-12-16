@@ -12,6 +12,7 @@ import { tripTravel, type TravelFields } from '../../utils/travelMode'
 import TravelBadge from '../common/TravelBadge'
 import Modal from '../common/Modal'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 function statusConfig(lang: Lang): Record<TaxiTripStatus, { label: string; card: string; badge: string }> {
   return {
@@ -447,20 +448,20 @@ export default function TaxiKanbanView({ trips, drivers, pricingDefaults, bookin
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Persons</label>
-                  <input type="number" min="1" value={editTrip.nb_persons}
-                    onChange={e => handleEditChange({ nb_persons: parseInt(e.target.value) || 1 })}
+                  <NumInput empty={1} int min="1" value={editTrip.nb_persons}
+                    onValue={n => handleEditChange({ nb_persons: n })}
                     className="w-full text-sm border rounded px-2 py-1.5" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Luggage</label>
-                  <input type="number" min="0" value={editTrip.nb_luggage}
-                    onChange={e => handleEditChange({ nb_luggage: parseInt(e.target.value) || 0 })}
+                  <NumInput int min="0" value={editTrip.nb_luggage}
+                    onValue={n => handleEditChange({ nb_luggage: n })}
                     className="w-full text-sm border rounded px-2 py-1.5" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Boardbags</label>
-                  <input type="number" min="0" value={editTrip.nb_boardbags}
-                    onChange={e => handleEditChange({ nb_boardbags: parseInt(e.target.value) || 0 })}
+                  <NumInput int min="0" value={editTrip.nb_boardbags}
+                    onValue={n => handleEditChange({ nb_boardbags: n })}
                     className="w-full text-sm border rounded px-2 py-1.5" />
                 </div>
               </div>
@@ -477,20 +478,20 @@ export default function TaxiKanbanView({ trips, drivers, pricingDefaults, bookin
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">Client price (EUR) *</label>
-                    <input type="number" min="0" step="1" value={editTrip.price_eur}
-                      onChange={e => handleEditChange({ price_eur: parseFloat(e.target.value) || 0 })}
+                    <NumInput min="0" value={editTrip.price_eur}
+                      onValue={n => handleEditChange({ price_eur: n })}
                       className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-blue-900 dark:text-blue-400" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-amber-700 dark:text-amber-400 mb-1">Driver payment (MZN) *</label>
-                    <input type="number" min="0" value={editTrip.price_driver_mzn}
-                      onChange={e => handleEditChange({ price_driver_mzn: parseInt(e.target.value) || 0 })}
+                    <NumInput int min="0" value={editTrip.price_driver_mzn}
+                      onValue={n => handleEditChange({ price_driver_mzn: n })}
                       className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-amber-900 dark:text-amber-400" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-purple-700 dark:text-purple-400 mb-1">Manager commission (MZN) *</label>
-                    <input type="number" min="0" value={editTrip.margin_manager_mzn}
-                      onChange={e => handleEditChange({ margin_manager_mzn: parseInt(e.target.value) || 0 })}
+                    <NumInput int min="0" value={editTrip.margin_manager_mzn}
+                      onValue={n => handleEditChange({ margin_manager_mzn: n })}
                       className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-purple-900 dark:text-purple-400" />
                   </div>
                 </div>

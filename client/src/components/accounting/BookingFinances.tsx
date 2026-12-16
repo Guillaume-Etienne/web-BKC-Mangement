@@ -84,7 +84,7 @@ function EditRoomPriceForm({ bookingId, roomId, currentPrice, currentNote, onSav
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2 mt-1">
-      <input type="number" min="0" step="0.5" value={price} onChange={e => setPrice(e.target.value)}
+      <input type="number" min="0" step="any" value={price} onChange={e => setPrice(e.target.value)}
         autoFocus
         className="w-20 px-2 py-0.5 border border-blue-300 dark:border-blue-800 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-400" />
       <span className="text-xs text-gray-400 dark:text-gray-400">€/n</span>
@@ -119,7 +119,7 @@ function EditRentalForm({ rental, onSave, onCancel }: EditRentalFormProps) {
   const noteInput = 'flex-1 min-w-[10rem] px-2 py-0.5 border border-gray-200 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-400'
   return (
     <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-2 mt-1">
-      <input type="number" min="0" step="0.5" value={price} onChange={e => setPrice(e.target.value)}
+      <input type="number" min="0" step="any" value={price} onChange={e => setPrice(e.target.value)}
         autoFocus
         className="w-24 px-2 py-0.5 border border-blue-300 dark:border-blue-800 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-400" />
       <span className="text-xs text-gray-400 dark:text-gray-400">€</span>
@@ -161,7 +161,7 @@ function LessonPriceForm({ currentRate, isCustom, listRate, onSave, onReset, onC
       <div className="flex items-end gap-2">
         <div>
           <label className="text-xs text-gray-500 dark:text-gray-400 block mb-0.5">{i18n.accounting.bf_client_price_label[lang]}</label>
-          <input type="number" min="0" step="0.5" value={rate} onChange={e => setRate(e.target.value)} autoFocus
+          <input type="number" min="0" step="any" value={rate} onChange={e => setRate(e.target.value)} autoFocus
             className="w-24 px-2 py-0.5 border rounded text-xs focus:outline-none focus:ring-1 focus:ring-amber-400" />
         </div>
         <p className="text-xs text-gray-400 dark:text-gray-400 pb-1">{i18n.accounting.bf_price_list[lang].replace('{rate}', fmtEur(listRate))}</p>
@@ -230,7 +230,7 @@ function DiscountForm({ bookingId, initial, participants, onSave, onCancel }: Di
         </div>
         <div>
           <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{i18n.accounting.bf_amount_eur[lang]}</label>
-          <input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} autoFocus
+          <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)} autoFocus
             className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-purple-400" />
         </div>
       </div>
@@ -334,7 +334,7 @@ function PaymentForm({ bookingId, initial, outstanding, associates, onSave, onCa
         </div>
         <div>
           <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{i18n.accounting.bf_amount_eur[lang]}</label>
-          <input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)}
+          <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)}
             className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
           <p className={`text-xs mt-1 ${after < 0 ? 'text-red-600 dark:text-red-400' : after === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
             {after < 0
@@ -466,11 +466,11 @@ function ActivityLineForm({ initial, defaultDate, participants, onSave, onCancel
       <div className="grid grid-cols-2 gap-2">
         <label className="text-xs text-gray-500 dark:text-gray-400">
           {i18n.accounting.bf_act_total_price[lang]}
-          <input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={input} required />
+          <input type="number" min="0" step="any" value={price} onChange={e => setPrice(e.target.value)} className={input} required />
         </label>
         <label className="text-xs text-gray-500 dark:text-gray-400">
           {i18n.accounting.bf_act_cost[lang]}
-          <input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)} placeholder="0" className={input} />
+          <input type="number" min="0" step="any" value={cost} onChange={e => setCost(e.target.value)} placeholder="0" className={input} />
         </label>
       </div>
       <div className="flex gap-2">

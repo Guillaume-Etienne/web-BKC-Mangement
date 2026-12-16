@@ -28,6 +28,7 @@ import Modal from '../components/common/Modal'
 import FoldSection from '../components/common/FoldSection'
 import { notifyError, notifyInfo } from '../lib/notify'
 import { askConfirm } from '../lib/confirm'
+import NumInput from '../components/common/NumInput'
 
 
 const specialtyOptions = ['Beg-Total', 'Beg-BodyDrag', 'Beg-WaterStart', 'Intermediate', 'Advanced', 'Wave', 'Freestyle']
@@ -754,14 +755,14 @@ export default function ManagementPage() {
                             <div className="flex flex-wrap items-end gap-2">
                               <div>
                                 <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">From (hours)</label>
-                                <input type="number" min="0" step="0.5" placeholder="e.g. 10"
+                                <input type="number" min="0" step="any" placeholder="e.g. 10"
                                   value={newTierHours[billableType] ?? ''}
                                   onChange={e => setNewTierHours(h => ({ ...h, [billableType]: e.target.value }))}
                                   className="w-28 px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200" />
                               </div>
                               <div>
                                 <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Price (€/h)</label>
-                                <input type="number" min="0" step="0.5" placeholder="e.g. 25"
+                                <input type="number" min="0" step="any" placeholder="e.g. 25"
                                   value={newTierPrice[billableType] ?? ''}
                                   onChange={e => setNewTierHoursPrice(p => ({ ...p, [billableType]: e.target.value }))}
                                   className="w-28 px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200" />
@@ -814,20 +815,20 @@ export default function ManagementPage() {
                     <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Client price (EUR)</label>
-                        <input type="number" min="0" value={taxiPricingForm.default_price_eur}
-                          onChange={e => setTaxiPricingForm(f => f ? ({ ...f, default_price_eur: parseInt(e.target.value) || 0 }) : f)}
+                        <NumInput min="0" value={taxiPricingForm.default_price_eur}
+                          onValue={n => setTaxiPricingForm(f => f ? ({ ...f, default_price_eur: n }) : f)}
                           className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-blue-900 dark:text-blue-400" />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Driver payment (MZN)</label>
-                        <input type="number" min="0" value={taxiPricingForm.default_driver_mzn}
-                          onChange={e => setTaxiPricingForm(f => f ? ({ ...f, default_driver_mzn: parseInt(e.target.value) || 0 }) : f)}
+                        <NumInput int min="0" value={taxiPricingForm.default_driver_mzn}
+                          onValue={n => setTaxiPricingForm(f => f ? ({ ...f, default_driver_mzn: n }) : f)}
                           className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-amber-900 dark:text-amber-400" />
                       </div>
                       <div>
                         <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Manager commission (MZN)</label>
-                        <input type="number" min="0" value={taxiPricingForm.default_manager_mzn}
-                          onChange={e => setTaxiPricingForm(f => f ? ({ ...f, default_manager_mzn: parseInt(e.target.value) || 0 }) : f)}
+                        <NumInput int min="0" value={taxiPricingForm.default_manager_mzn}
+                          onValue={n => setTaxiPricingForm(f => f ? ({ ...f, default_manager_mzn: n }) : f)}
                           className="w-full text-sm border rounded px-2 py-1.5 font-semibold text-purple-900 dark:text-purple-400" />
                       </div>
                     </div>
@@ -1184,20 +1185,20 @@ export default function ManagementPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pay · private €/h</label>
-                    <input type="number" value={instructorFormData.rate_private || ''}
-                      onChange={(e) => setInstructorFormData({ ...instructorFormData, rate_private: parseFloat(e.target.value) || 0 })}
+                    <NumInput blankZero step="any" value={instructorFormData.rate_private ?? 0}
+                      onValue={n => setInstructorFormData({ ...instructorFormData, rate_private: n })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pay · group €/h</label>
-                    <input type="number" value={instructorFormData.rate_group || ''}
-                      onChange={(e) => setInstructorFormData({ ...instructorFormData, rate_group: parseFloat(e.target.value) || 0 })}
+                    <NumInput blankZero step="any" value={instructorFormData.rate_group ?? 0}
+                      onValue={n => setInstructorFormData({ ...instructorFormData, rate_group: n })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Pay · supervision €/h</label>
-                    <input type="number" value={instructorFormData.rate_supervision || ''}
-                      onChange={(e) => setInstructorFormData({ ...instructorFormData, rate_supervision: parseFloat(e.target.value) || 0 })}
+                    <NumInput blankZero step="any" value={instructorFormData.rate_supervision ?? 0}
+                      onValue={n => setInstructorFormData({ ...instructorFormData, rate_supervision: n })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                 </div>
@@ -1253,8 +1254,8 @@ export default function ManagementPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Price *</label>
-                    <input type="number" value={priceFormData.price || ''}
-                      onChange={(e) => setPriceFormData({ ...priceFormData, price: parseFloat(e.target.value) || 0 })}
+                    <NumInput blankZero step="any" value={priceFormData.price ?? 0}
+                      onValue={n => setPriceFormData({ ...priceFormData, price: n })}
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                   <div>

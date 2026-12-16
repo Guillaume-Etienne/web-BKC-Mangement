@@ -1160,7 +1160,7 @@ export default function EquipmentPage() {
                     </td>
                     <td data-label="Prix" className="px-4 py-3 text-center">
                       <input
-                        type="number"
+                        type="number" step="any"
                         defaultValue={rental.price}
                         onBlur={e => updateRentalField(rental.id, 'price', parseFloat(e.target.value) || 0)}
                         className="w-16 text-sm border border-gray-300 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded px-2 py-1 text-center"
@@ -1704,7 +1704,7 @@ export default function EquipmentPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{i18n.equipment.label_purchase_price[lang]}</label>
                     <input
-                      type="number"
+                      type="number" step="any"
                       value={editModal.formData.purchase_price ?? ''}
                       onChange={e => setEditModal(prev => ({ ...prev, formData: { ...prev.formData, purchase_price: e.target.value ? parseFloat(e.target.value) : null } }))}
                       className="w-full text-sm border dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded px-2 py-1.5"
@@ -1724,7 +1724,7 @@ export default function EquipmentPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{i18n.equipment.label_shipping_cost[lang]}</label>
                     <input
-                      type="number"
+                      type="number" step="any"
                       value={editModal.formData.shipping_cost ?? ''}
                       onChange={e => setEditModal(prev => ({ ...prev, formData: { ...prev.formData, shipping_cost: e.target.value ? parseFloat(e.target.value) : null } }))}
                       className="w-full text-sm border dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded px-2 py-1.5"
@@ -1757,7 +1757,7 @@ export default function EquipmentPage() {
                   <div>
                     <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{i18n.equipment.label_sold_price[lang]}</label>
                     <input
-                      type="number"
+                      type="number" step="any"
                       value={editModal.formData.sold_price ?? ''}
                       onChange={e => setEditModal(prev => ({ ...prev, formData: { ...prev.formData, sold_price: e.target.value ? parseFloat(e.target.value) : null } }))}
                       className="w-full text-sm border dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100 rounded px-2 py-1.5"

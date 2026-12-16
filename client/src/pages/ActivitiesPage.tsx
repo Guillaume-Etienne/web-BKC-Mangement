@@ -264,12 +264,12 @@ function BookingForm({ initial, providers, bookingRefs, allParticipants, onSave,
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Client price (€)</label>
-          <input type="number" min="0" step="0.01" value={priceClient} onChange={e => setPriceClient(e.target.value)}
+          <input type="number" min="0" step="any" value={priceClient} onChange={e => setPriceClient(e.target.value)}
             className="w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" />
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Provider price (€)</label>
-          <input type="number" min="0" step="0.01" value={priceProvider} onChange={e => setPriceProvider(e.target.value)}
+          <input type="number" min="0" step="any" value={priceProvider} onChange={e => setPriceProvider(e.target.value)}
             className="w-full text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400" />
         </div>
         <div className="col-span-2">
@@ -319,7 +319,7 @@ function PaymentForm({ providerId, onSave, onCancel }: PaymentFormProps) {
         </div>
         <div>
           <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Amount (€)</label>
-          <input type="number" min="0.01" step="0.01" required value={amount} onChange={e => setAmount(e.target.value)}
+          <input type="number" min="0" step="any" required value={amount} onChange={e => setAmount(e.target.value)}
             className="w-full text-sm border rounded px-2 py-1.5" />
         </div>
         <div>

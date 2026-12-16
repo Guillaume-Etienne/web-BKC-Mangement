@@ -19,6 +19,7 @@ import {
 import { safariEnd, bileneSide } from '../../utils/safariChain'
 import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 /** A booking as this tab needs it: enough to prefill a reservation. */
 export interface HotelBookingRef {
@@ -194,15 +195,15 @@ function ReservationForm({ hotel, initial, bookings, participantCounts, safaris,
         </div>
         <div>
           <label className={labelCls}>Persons</label>
-          <input type="number" min={0} value={c.nb_persons} onChange={e => setCommon('nb_persons', Number(e.target.value))} className={input} />
+          <NumInput min={0} value={c.nb_persons} onValue={n => setCommon('nb_persons', n)} className={input} />
         </div>
         <div>
           <label className={labelCls}>Couples</label>
-          <input type="number" min={0} value={c.couples_count} onChange={e => setCommon('couples_count', Number(e.target.value))} className={input} />
+          <NumInput min={0} value={c.couples_count} onValue={n => setCommon('couples_count', n)} className={input} />
         </div>
         <div>
           <label className={labelCls}>Children</label>
-          <input type="number" min={0} value={c.children_count} onChange={e => setCommon('children_count', Number(e.target.value))} className={input} />
+          <NumInput min={0} value={c.children_count} onValue={n => setCommon('children_count', n)} className={input} />
         </div>
       </div>
 
@@ -258,8 +259,8 @@ function ReservationForm({ hotel, initial, bookings, participantCounts, safaris,
                 </div>
                 <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 whitespace-nowrap">
                   🧳 Big bags
-                  <input type="number" min={0} value={n.big_bags}
-                    onChange={e => setNight(i, { big_bags: Number(e.target.value) })} className={`${field} w-20`} />
+                  <NumInput min={0} value={n.big_bags}
+                    onValue={n => setNight(i, { big_bags: n })} className={`${field} w-20`} />
                 </label>
               </div>
             </div>
@@ -277,7 +278,7 @@ function ReservationForm({ hotel, initial, bookings, participantCounts, safaris,
           {c.rooms.map((r, i) => (
             <div key={i} className="flex gap-2 items-center">
               <input placeholder="Room (e.g. Double)" value={r.label} onChange={e => setRoom(i, { label: e.target.value })} className={input} />
-              <input type="number" min={0} value={r.rate_mzn} onChange={e => setRoom(i, { rate_mzn: Number(e.target.value) })} className={`${field} w-36`} />
+              <NumInput min={0} value={r.rate_mzn} onValue={n => setRoom(i, { rate_mzn: n })} className={`${field} w-36`} />
               <button type="button" onClick={() => setCommon('rooms', c.rooms.filter((_, j) => j !== i))}
                 className="text-gray-400 hover:text-red-600 dark:hover:text-red-400 px-2">✕</button>
             </div>
@@ -306,8 +307,8 @@ function ReservationForm({ hotel, initial, bookings, participantCounts, safaris,
         </label>
         <div>
           <label className={labelCls}>Commission %</label>
-          <input type="number" min={0} max={100} step="0.5" value={c.commission_pct}
-            onChange={e => setCommon('commission_pct', Number(e.target.value))} className={input} />
+          <NumInput min={0} max={100} step="0.5" value={c.commission_pct}
+            onValue={n => setCommon('commission_pct', n)} className={input} />
         </div>
       </div>
 

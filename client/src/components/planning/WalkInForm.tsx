@@ -211,7 +211,7 @@ export default function WalkInForm(props: WalkInFormProps) {
                 </div>
                 <input className={inputCls} type="tel" placeholder={t.walkin_phone[lang]} value={newClient.phone} onChange={e => setNewClient(n => ({ ...n, phone: e.target.value }))} />
                 <input className={inputCls} type="email" placeholder={t.walkin_email[lang]} value={newClient.email} onChange={e => setNewClient(n => ({ ...n, email: e.target.value }))} />
-                <input className={inputCls} type="number" min={0} step="0.5" placeholder={t.walkin_mates_rate[lang]} value={newClient.rate} onChange={e => { setNewClient(n => ({ ...n, rate: e.target.value })); setRateTyped(null) }} />
+                <input className={inputCls} type="number" min={0} step="any" placeholder={t.walkin_mates_rate[lang]} value={newClient.rate} onChange={e => { setNewClient(n => ({ ...n, rate: e.target.value })); setRateTyped(null) }} />
                 <button type="button" onClick={() => setCreating(false)} className="text-xs text-gray-500 dark:text-gray-400 underline">{i18n.common.btn_cancel[lang]}</button>
               </div>
             ) : (
@@ -296,7 +296,7 @@ export default function WalkInForm(props: WalkInFormProps) {
                 <div>
                   <label className={labelCls}>{t.walkin_price_per_hour[lang]}</label>
                   <input
-                    type="number" min={0} step="0.5" className={inputCls}
+                    type="number" min={0} step="any" className={inputCls}
                     value={rateTyped ?? (suggestedRate ?? '')}
                     onChange={e => setRateTyped(e.target.value)}
                   />

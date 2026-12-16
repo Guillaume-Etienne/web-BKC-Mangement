@@ -9,6 +9,7 @@ import { useLanguage } from '../../contexts/LanguageContext'
 import { i18n } from '../../data/i18n'
 import { notifyError, notifyInfo } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -94,7 +95,7 @@ function AttendeeTableRow({ a, isMenu, eventPrice, onUpdate, onRemove }: Attende
       {eventPrice > 0 && (
         <td className="px-2 py-1">
           <input
-            type="number" min="0"
+            type="number" step="any" min="0"
             value={a.price_override ?? ''}
             placeholder={String(eventPrice)}
             disabled={!a.is_attending}
@@ -132,7 +133,7 @@ function AttendeeCard({ a, isMenu, eventPrice, onUpdate, onRemove }: AttendeePro
           {owesForMeal(a, eventPrice) && <PaidToggle a={a} onUpdate={onUpdate} />}
           {eventPrice > 0 && a.is_attending && (
             <input
-              type="number" min="0"
+              type="number" step="any" min="0"
               value={a.price_override ?? ''}
               placeholder={String(eventPrice)}
               onChange={e => onUpdate(a.id, { price_override: e.target.value === '' ? undefined : parseFloat(e.target.value) })}
@@ -576,8 +577,8 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
               </div>
               <div className="flex items-center gap-1">
                 <span className="text-gray-400 dark:text-gray-400 text-xs">default €</span>
-                <input type="number" min="0" value={activeEvent.price_per_person}
-                  onChange={e => updateEvent({ price_per_person: parseFloat(e.target.value) || 0 })}
+                <NumInput step="any" min="0" value={activeEvent.price_per_person}
+                  onValue={n => updateEvent({ price_per_person: n })}
                   className="w-20 border border-gray-200 dark:border-gray-800 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
                   placeholder="0"
                 />
@@ -598,8 +599,8 @@ export default function NowView({ bookings, bookingParticipants, bookingRooms, r
               </label>
               <div className="flex items-center gap-1">
                 <span className="text-gray-400 dark:text-gray-400 text-xs">provider cost €</span>
-                <input type="number" min="0" step="0.01" value={activeCost?.cost_amount || ''}
-                  onChange={e => updateCost({ cost_amount: parseFloat(e.target.value) || 0 })}
+                <NumInput blankZero min="0" step="any" value={activeCost?.cost_amount ?? 0}
+                  onValue={n => updateCost({ cost_amount: n })}
                   className="w-24 border border-gray-200 dark:border-gray-800 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
                   placeholder="0" />
                 <select value={activeCost?.cost_mode ?? 'total'}

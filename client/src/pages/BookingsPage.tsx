@@ -29,6 +29,7 @@ import { notifyError, notifyInfo } from '../lib/notify'
 import { askConfirm } from '../lib/confirm'
 import type { QuoteBookingStart } from '../utils/quoteToBooking'
 import { linkQuoteToBooking } from '../components/quotes/quoteActions'
+import NumInput from '../components/common/NumInput'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -986,11 +987,10 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                         return (
                           <div key={unit.key} className="flex items-center gap-2">
                             <span className="text-sm text-gray-700 dark:text-gray-300 flex-1 truncate">{unit.label}</span>
-                            <input
-                              type="number" min="0" step="1"
+                            <NumInput min="0"
                               value={price}
-                              onChange={e => {
-                                const val = parseFloat(e.target.value) || 0
+                              onValue={n => {
+                                const val = n
                                 const next = { ...d.room_prices }
                                 const each = val / unit.roomIds.length
                                 unit.roomIds.forEach(id => { next[id] = each })
@@ -1035,18 +1035,16 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-gray-500 dark:text-gray-400 flex-1">We pay the place</span>
-                            <input
-                              type="number" min="0" step="1" value={amt.cost}
-                              onChange={e => setAmt({ cost: parseFloat(e.target.value) || 0 })}
+                            <NumInput min="0" value={amt.cost}
+                              onValue={n => setAmt({ cost: n })}
                               className="w-20 px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
                             <span className="text-xs text-gray-400 dark:text-gray-400 w-16 shrink-0">€ total</span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="text-xs text-gray-500 dark:text-gray-400 flex-1">Charged to the guest</span>
-                            <input
-                              type="number" min="0" step="1" value={amt.sell}
-                              onChange={e => setAmt({ sell: parseFloat(e.target.value) || 0 })}
+                            <NumInput min="0" value={amt.sell}
+                              onValue={n => setAmt({ sell: n })}
                               className="w-20 px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
                             <span className="text-xs text-gray-400 dark:text-gray-400 w-16 shrink-0">€ total</span>
@@ -1297,10 +1295,9 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                 <div className="flex items-center justify-between gap-2 p-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 rounded-xl">
                   <span className="text-xs text-blue-700 dark:text-blue-400">🏖️ Center access rate ({counts.centerAccess} own-gear · per person / day)</span>
                   <div className="flex items-center gap-1">
-                    <input
-                      type="number" min="0" step="0.5"
+                    <NumInput min="0"
                       value={d.center_access_rate}
-                      onChange={e => update({ center_access_rate: parseFloat(e.target.value) || 0 })}
+                      onValue={n => update({ center_access_rate: n })}
                       className="w-20 px-2 py-1.5 border border-blue-300 dark:border-blue-800 rounded text-sm text-center focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
                     <span className="text-xs text-blue-600 dark:text-blue-400">€/day</span>
@@ -1326,8 +1323,8 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
           {step === 6 && (
             <div className="space-y-4">
               <Field label="Amount already paid (€)">
-                <input type="number" min="0" value={d.amount_paid || ''}
-                  onChange={e => update({ amount_paid: parseFloat(e.target.value) || 0 })}
+                <NumInput blankZero min="0" value={d.amount_paid}
+                  onValue={n => update({ amount_paid: n })}
                   placeholder="0" className={numCls} />
               </Field>
 

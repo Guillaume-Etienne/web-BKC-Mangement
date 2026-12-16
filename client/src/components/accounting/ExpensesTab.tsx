@@ -134,7 +134,7 @@ function AddExpenseForm({ categories, associates, onAdd, onCancel }: AddFormProp
         </div>
         <div>
           <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{i18n.accounting.bf_amount_eur[lang]}</label>
-          <input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)}
+          <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)}
             placeholder="0.00"
             className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-400" />
         </div>
@@ -692,7 +692,7 @@ export default function ExpensesTab({ data, handlers }: Props) {
                     )}
                   </td>
                   <td className="px-4 py-2 text-right">
-                    <input type="number" step="0.01" value={editAmount}
+                    <input type="number" step="any" value={editAmount}
                       onChange={ev => setEditAmount(ev.target.value)}
                       onKeyDown={ev => { if (ev.key === 'Enter') saveEdit(); if (ev.key === 'Escape') cancelEdit() }}
                       className="w-28 px-2 py-1 border border-gray-300 dark:border-gray-700 rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-blue-400 dark:bg-gray-900 dark:text-gray-200" />

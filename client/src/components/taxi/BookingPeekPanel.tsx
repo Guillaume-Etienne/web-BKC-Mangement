@@ -12,6 +12,7 @@ import { isTravelBy, travelLabel, travelToStore } from '../../utils/travelMode'
 import TravelBadge from '../common/TravelBadge'
 import { notifyError } from '../../lib/notify'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 // The booking behind a taxi trip, opened from the ⓘ of a trip without leaving
 // the Taxis page (gui, 2026-11-08): what the booking sheet says about the
@@ -292,13 +293,13 @@ export default function BookingPeekPanel({
               </div>
               <div>
                 <label className={labelCls}>🧳 {tx.peek_label_luggage[lang]}</label>
-                <input type="number" min="0" value={draft.luggage_count}
-                  onChange={e => update({ luggage_count: Math.max(0, parseInt(e.target.value) || 0) })} className={inputCls} />
+                <NumInput int min="0" value={draft.luggage_count}
+                  onValue={n => update({ luggage_count: Math.max(0, n) })} className={inputCls} />
               </div>
               <div>
                 <label className={labelCls}>🏄 {tx.peek_label_boardbags[lang]}</label>
-                <input type="number" min="0" value={draft.boardbag_count}
-                  onChange={e => update({ boardbag_count: Math.max(0, parseInt(e.target.value) || 0) })} className={inputCls} />
+                <NumInput int min="0" value={draft.boardbag_count}
+                  onValue={n => update({ boardbag_count: Math.max(0, n) })} className={inputCls} />
               </div>
             </div>
             <div>

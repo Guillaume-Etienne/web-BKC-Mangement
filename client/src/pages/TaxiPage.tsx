@@ -21,6 +21,7 @@ import { useTrackTab } from '../hooks/useTrackTab'
 import Modal from '../components/common/Modal'
 import { notifyError } from '../lib/notify'
 import { askConfirm } from '../lib/confirm'
+import NumInput from '../components/common/NumInput'
 
 export default function TaxiPage({ onOpenBooking }: { onOpenBooking?: (bookingId: string) => void } = {}) {
   const { lang } = useLanguage()
@@ -439,14 +440,14 @@ export default function TaxiPage({ onOpenBooking }: { onOpenBooking?: (bookingId
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Seats (vehicle capacity)</label>
-                <input type="number" min="1" value={driverFormData.seats ?? 3}
-                  onChange={e => setDriverFormData(d => ({ ...d, seats: parseInt(e.target.value) || 1 }))}
+                <NumInput empty={1} int min="1" value={driverFormData.seats ?? 3}
+                  onValue={n => setDriverFormData(d => ({ ...d, seats: n }))}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Margin (%)</label>
-                <input type="number" min="0" max="100" value={driverFormData.margin_percent ?? 30}
-                  onChange={e => setDriverFormData(d => ({ ...d, margin_percent: parseFloat(e.target.value) || 30 }))}
+                <NumInput empty={30} min="0" max="100" value={driverFormData.margin_percent ?? 30}
+                  onValue={n => setDriverFormData(d => ({ ...d, margin_percent: n }))}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" />
               </div>
               <div className="border-t pt-3">
@@ -454,20 +455,20 @@ export default function TaxiPage({ onOpenBooking }: { onOpenBooking?: (bookingId
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">Client (EUR)</label>
-                    <input type="number" min="0" step="1" value={driverFormData.default_price_eur ?? 120}
-                      onChange={e => setDriverFormData(d => ({ ...d, default_price_eur: parseFloat(e.target.value) || 0 }))}
+                    <NumInput min="0" value={driverFormData.default_price_eur ?? 120}
+                      onValue={n => setDriverFormData(d => ({ ...d, default_price_eur: n }))}
                       className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-amber-700 dark:text-amber-400 mb-1">Driver (MZN)</label>
-                    <input type="number" min="0" value={driverFormData.default_driver_mzn ?? 6500}
-                      onChange={e => setDriverFormData(d => ({ ...d, default_driver_mzn: parseInt(e.target.value) || 0 }))}
+                    <NumInput int min="0" value={driverFormData.default_driver_mzn ?? 6500}
+                      onValue={n => setDriverFormData(d => ({ ...d, default_driver_mzn: n }))}
                       className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-purple-700 dark:text-purple-400 mb-1">Manager (MZN)</label>
-                    <input type="number" min="0" value={driverFormData.default_manager_mzn ?? 1000}
-                      onChange={e => setDriverFormData(d => ({ ...d, default_manager_mzn: parseInt(e.target.value) || 0 }))}
+                    <NumInput int min="0" value={driverFormData.default_manager_mzn ?? 1000}
+                      onValue={n => setDriverFormData(d => ({ ...d, default_manager_mzn: n }))}
                       className="w-full px-2 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                   </div>
                 </div>

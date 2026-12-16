@@ -133,7 +133,7 @@ function AccForm({ initial, title, lockType, editContext, onSave, onClose }: Acc
                   : `Their own price. BKC keeps ${PALMEIRAS_COMMISSION_PCT}% of it, whoever the guest pays.`}
               </p>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mt-3 mb-1">Cost per night (€) — only without an MZN price</label>
-              <input type="number" min="0" step="0.5" value={cost}
+              <input type="number" min="0" step="any" value={cost}
                 onChange={e => setCost(e.target.value)}
                 placeholder="e.g. 25"
                 className="w-full px-3 py-2 border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
@@ -449,7 +449,7 @@ function RateFields({ accommodation, rooms, values, onChange }: RateFieldsProps)
       {keys.map(({ key, label }) => (
         <div key={key}>
           <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">{label}</label>
-          <input type="number" min="0" step="0.5" value={values[key] ?? ''} placeholder="—"
+          <input type="number" min="0" step="any" value={values[key] ?? ''} placeholder="—"
             onChange={e => onChange(key, e.target.value)}
             className="w-full text-sm border rounded px-2 py-1.5" />
         </div>

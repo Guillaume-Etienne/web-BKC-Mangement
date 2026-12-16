@@ -73,7 +73,7 @@ function RentForm({ existing, rateFor, onSave, onCancel }: { existing?: Palmeira
         </div>
         <div>
           <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">{i18n.accounting.bf_amount_eur[lang]}</label>
-          <input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)}
+          <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)}
             className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm focus:outline-none focus:ring-2 focus:ring-red-300" />
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{i18n.accounting.palm_rent_rate_hint[lang].replace('{rate}', String(rate))}</p>
         </div>

@@ -71,7 +71,7 @@ export default function EurMznRatesPanel({ onChanged }: { onChanged: () => void 
               </label>
               <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
                 <span className="block mb-1">1 € = … MZN</span>
-                <input type="number" min="0" step="0.01" value={draft.rate}
+                <input type="number" min="0" step="any" value={draft.rate}
                   onChange={e => setDraft({ ...draft, rate: e.target.value })} className={`${inputCls} w-28`} />
               </label>
               <label className="block flex-1 min-w-[10rem] text-xs font-medium text-gray-600 dark:text-gray-400">

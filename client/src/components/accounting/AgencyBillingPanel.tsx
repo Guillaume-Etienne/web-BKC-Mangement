@@ -363,7 +363,7 @@ export default function AgencyBillingPanel({ booking: b, data, handlers }: Props
                     <label className="flex items-center gap-1 text-sm font-semibold text-gray-800 dark:text-gray-200">
                       <input
                         key={l.price}
-                        type="number" min="0" step="0.01"
+                        type="number" min="0" step="any"
                         defaultValue={l.price}
                         title="Price billed to the agency — editable until the invoice is paid"
                         onBlur={e => {
@@ -554,7 +554,7 @@ function AddLineForm({ rateItems, participants, onAdd, onCancel }: AddLineFormPr
         </label>
         <label className="text-xs text-gray-600 dark:text-gray-400">
           Unit price billed to the agency (€)
-          <input type="number" min="0" step="0.01" required value={price} onChange={e => setPrice(e.target.value)}
+          <input type="number" min="0" step="any" required value={price} onChange={e => setPrice(e.target.value)}
             className="mt-0.5 w-full px-2 py-1 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-800 dark:text-gray-200" />
         </label>
         <label className="text-xs text-gray-600 dark:text-gray-400">

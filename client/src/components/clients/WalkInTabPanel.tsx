@@ -116,7 +116,7 @@ export default function WalkInTabPanel({ visits, onPaid }: Props) {
             </div>
             <div>
               <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">Amount (€)</label>
-              <input type="number" min="0.01" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} required
+              <input type="number" min="0" step="any" value={amount} onChange={e => setAmount(e.target.value)} required
                 className="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-700 rounded text-sm bg-white dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-400" />
               <p className={`text-xs mt-1 ${after < 0 ? 'text-red-600 dark:text-red-400' : after === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-500 dark:text-gray-400'}`}>
                 {after < 0 ? `Overpaid by ${eur(-after)} (kept on the last visit)`

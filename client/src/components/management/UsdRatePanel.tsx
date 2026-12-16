@@ -46,7 +46,7 @@ export default function UsdRatePanel({ defaults, onChanged }: {
           <div className="flex flex-wrap items-end gap-3">
             <label className="block text-xs font-medium text-gray-600 dark:text-gray-400">
               <span className="block mb-1">1 € = … USD</span>
-              <input type="number" min="0" step="0.01" value={draft} data-autofocus
+              <input type="number" min="0" step="any" value={draft} data-autofocus
                 onChange={e => setDraft(e.target.value)} className={`${inputCls} w-28`} />
             </label>
             <button onClick={() => setDraft(null)}

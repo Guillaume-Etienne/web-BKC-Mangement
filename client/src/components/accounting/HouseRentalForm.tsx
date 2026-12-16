@@ -93,7 +93,7 @@ export default function HouseRentalForm({ houses, rentals, initial, onSave, onCa
         </div>
         <div>
           <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">{i18n.accounting.ex_rental_total_cost[lang]}</label>
-          <input type="number" min="0" step="0.01" value={cost} onChange={e => setCost(e.target.value)}
+          <input type="number" min="0" step="any" value={cost} onChange={e => setCost(e.target.value)}
             placeholder="0.00" className={input} />
         </div>
       </div>

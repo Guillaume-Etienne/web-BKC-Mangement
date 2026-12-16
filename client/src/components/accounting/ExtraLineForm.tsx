@@ -103,13 +103,13 @@ export default function ExtraLineForm({ bookingId, initial, defaultDate, partici
         </select>
         <label className="text-xs text-gray-500 dark:text-gray-400">
           {category === 'accommodation' ? i18n.accounting.bf_extra_nights[lang] : i18n.accounting.bf_extra_qty[lang]}
-          <input type="number" min="0.01" step="any" className={input} required
+          <input type="number" min="0" step="any" className={input} required
             value={nights > 0 ? String(nights) : quantity} readOnly={nights > 0}
             onChange={e => setQuantity(e.target.value)} />
         </label>
         <label className="text-xs text-gray-500 dark:text-gray-400">
           {i18n.accounting.bf_extra_unit_price[lang]}
-          <input type="number" min="0" step="0.01" value={unitPrice} onChange={e => setUnitPrice(e.target.value)} className={input} required />
+          <input type="number" min="0" step="any" value={unitPrice} onChange={e => setUnitPrice(e.target.value)} className={input} required />
         </label>
       </div>
       {participants.length > 1 && (

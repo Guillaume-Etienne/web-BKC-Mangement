@@ -26,6 +26,7 @@ import { isDayVisitor, isInCountryOn, isOnSiteOn } from '../../utils/dayVisitor'
 import type { BillActivityRequest } from '../../utils/billedActivities'
 import Modal from '../common/Modal'
 import { askConfirm } from '../../lib/confirm'
+import NumInput from '../../components/common/NumInput'
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
@@ -1005,10 +1006,9 @@ export default function LessonWeekView({
                                   <option value="afternoon">{i18n.planning.slot_afternoon[lang]}</option>
                                   <option value="full_day">{i18n.planning.slot_full_day[lang]}</option>
                                 </select>
-                                <input
-                                  type="number"
+                                <NumInput
                                   value={addForm?.rental_price ?? 0}
-                                  onChange={e => setAddForm(f => f && { ...f, rental_price: parseFloat(e.target.value) || 0 })}
+                                  onValue={n => setAddForm(f => f && { ...f, rental_price: n })}
                                   className="w-16 text-sm md:text-xs border rounded px-2 py-2 md:px-1 md:py-1 text-right"
                                   min={0}
                                 />
@@ -1167,12 +1167,12 @@ export default function LessonWeekView({
                                   })}
                                   {renderGuestScope({ date: addForm?.date ?? '', inCountry: showInCountry, onInCountry: setShowInCountry, all: showAllGuests, onAll: setShowAllGuests })}
                                   <div className="grid grid-cols-2 gap-1">
-                                    <input type="number" min="0" step="0.01" inputMode="decimal"
+                                    <input type="number" min="0" step="any" inputMode="decimal"
                                       placeholder={i18n.planning.ph_price_per_guest[lang]}
                                       value={addForm?.act_price_pp}
                                       onChange={e => setAddForm(f => f && { ...f, act_price_pp: e.target.value })}
                                       className="w-full text-sm md:text-xs border rounded px-2 py-2 md:px-1 md:py-1" />
-                                    <input type="number" min="0" step="0.01" inputMode="decimal"
+                                    <input type="number" min="0" step="any" inputMode="decimal"
                                       placeholder={i18n.planning.ph_our_cost[lang]}
                                       value={addForm?.act_cost}
                                       onChange={e => setAddForm(f => f && { ...f, act_cost: e.target.value })}

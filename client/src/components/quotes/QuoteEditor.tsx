@@ -465,7 +465,7 @@ export default function QuoteEditor({ quote, options, lines, agencies, enquiries
                     </td>
                     <td className="px-2 py-1 text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <CommitInput type="number" step="0.01" label="Unit price" value={String(Number(l.unit_price))}
+                        <CommitInput type="number" step="any" label="Unit price" value={String(Number(l.unit_price))}
                           className={`${cellInput} w-20 text-right tabular-nums`} onCommit={v => setPrice(l, v)} />
                         <span className="text-gray-400">€</span>
                       </div>

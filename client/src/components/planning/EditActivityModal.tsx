@@ -129,12 +129,12 @@ export default function EditActivityModal({ activity, bookingOf, renderGuests, o
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className={labelCls}>{t.ph_price_per_guest[lang]}</label>
-                    <input type="number" min="0" step="0.01" inputMode="decimal" className={inputCls}
+                    <input type="number" min="0" step="any" inputMode="decimal" className={inputCls}
                       value={pricePP} onChange={e => setPricePP(e.target.value)} />
                   </div>
                   <div>
                     <label className={labelCls}>{t.ph_our_cost[lang]}</label>
-                    <input type="number" min="0" step="0.01" inputMode="decimal" className={inputCls}
+                    <input type="number" min="0" step="any" inputMode="decimal" className={inputCls}
                       value={cost} onChange={e => setCost(e.target.value)} />
                   </div>
                 </div>

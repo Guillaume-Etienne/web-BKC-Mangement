@@ -317,7 +317,7 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
 
           <div>
             <label className={labelCls}>{i18n.enquiries.ep_label_budget[lang]}</label>
-            <input type="number" min="0" value={form.budget_eur}
+            <input type="number" step="any" min="0" value={form.budget_eur}
               onChange={e => set('budget_eur', e.target.value)} className={`${inputCls} sm:w-40`} />
           </div>
 
