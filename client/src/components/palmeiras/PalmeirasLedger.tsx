@@ -132,7 +132,7 @@ function Row({ r, muted, striped, action, showEur, internals, groupNote }: { r: 
     : r.kind === 'rent' ? 'bg-orange-50 dark:bg-orange-950/30'
     : striped ? 'bg-gray-50 dark:bg-gray-800/40' : ''
   return (
-    <tr className={`border-b border-gray-100 dark:border-gray-800 align-top ${muted ? 'opacity-60' : ''} ${bg}`}>
+    <tr className={`border-b border-gray-100 dark:border-gray-800 align-top print:break-inside-avoid ${muted ? 'opacity-60' : ''} ${bg}`}>
       <td className={`px-3 py-2 tabular-nums whitespace-nowrap text-gray-600 dark:text-gray-400 ${r.kind === 'rent' ? 'border-l-4 border-orange-500 dark:border-orange-600' : ''}`}>{fmtDate(r.date)}</td>
       <td className="px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -184,16 +184,16 @@ export default function PalmeirasLedger({ statement, eurMznRate: rate, showEur =
   return (
     <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
       <PalmeirasLegend className="px-3 py-2 border-b border-gray-100 dark:border-gray-800" />
-      <div className="overflow-x-auto">
-        <table className={`w-full text-sm ${stayInternals ? 'min-w-[1020px]' : 'min-w-[800px]'}`}>
+      <div className="overflow-x-auto print:overflow-visible">
+        <table className={`w-full text-sm ${stayInternals ? 'min-w-[1020px]' : 'min-w-[800px]'} print:min-w-0`}>
           <thead className="bg-gray-50 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-800">
             <tr>
-              <th className={`${th} text-left text-gray-500 dark:text-gray-400 w-28`}>Date</th>
+              <th className={`${th} text-left text-gray-500 dark:text-gray-400 w-28 print:w-20`}>Date</th>
               <th className={`${th} text-left text-gray-500 dark:text-gray-400`}>Description</th>
-              <th className={`${th} text-right text-sky-700 dark:text-sky-400 w-32`} title={`What the stays brought the Palmeiras at their price, before the ${PALMEIRAS_COMMISSION_PCT}% commission`}>Won</th>
-              <th className={`${th} text-right text-emerald-700 dark:text-emerald-400 w-32`}>Owed to BKC</th>
-              <th className={`${th} text-right text-amber-700 dark:text-amber-400 w-36`}>Owed to the Palmeiras</th>
-              <th className={`${th} text-right text-gray-600 dark:text-gray-300 w-32`} title="Above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras">Balance</th>
+              <th className={`${th} text-right text-sky-700 dark:text-sky-400 w-32 print:w-24`} title={`What the stays brought the Palmeiras at their price, before the ${PALMEIRAS_COMMISSION_PCT}% commission`}>Won</th>
+              <th className={`${th} text-right text-emerald-700 dark:text-emerald-400 w-32 print:w-24`}>Owed to BKC</th>
+              <th className={`${th} text-right text-amber-700 dark:text-amber-400 w-36 print:w-24`}>Owed to the Palmeiras</th>
+              <th className={`${th} text-right text-gray-600 dark:text-gray-300 w-32 print:w-24`} title="Above 0: the Palmeiras owes BKC · below 0: BKC owes the Palmeiras">Balance</th>
               {stayInternals && <>
                 <th className={`${th} text-right text-gray-600 dark:text-gray-300 w-28 border-l border-gray-200 dark:border-gray-700`} title="Internal: never shown to the Palmeiras">Billed</th>
                 <th className={`${th} text-right text-blue-700 dark:text-blue-400 w-24`} title="Internal: never shown to the Palmeiras">Margin</th>

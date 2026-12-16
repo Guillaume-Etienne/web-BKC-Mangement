@@ -84,15 +84,18 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
     </div>
   )
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 print:space-y-3 print-exact print-fit`}>
+      {/* On paper (gui, 2026-12-16): both are shrunk to 80 % (.print-fit); the table is a portrait A4 page, the
+          timeline a landscape one — a month per block. */}
+      <style>{view === 'timeline' ? '@page { size: A4 landscape; margin: 8mm }' : '@page { size: A4 portrait; margin: 8mm }'}</style>
       {/* Balance */}
-      <div className={`rounded-xl border p-4 sm:p-5 ${settled
+      <div className={`rounded-xl border p-4 sm:p-5 print:p-3 ${settled
         ? 'bg-gray-50 dark:bg-gray-900 border-gray-200 dark:border-gray-800'
         : sign > 0
           ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900'
           : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900'}`}>
         <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">Balance to date</p>
-        <p className="text-2xl font-bold text-gray-900 dark:text-gray-100 mt-1">
+        <p className="text-2xl print:text-xl font-bold text-gray-900 dark:text-gray-100 mt-1">
           {inMzn ? balanceSentenceMzn(st.balanceMzn ?? 0, st.mznExact) : balanceSentence(st.balance)}
         </p>
         {!settled && inMzn && showEur && (
@@ -100,7 +103,7 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
             ≈ {fmtEurCents(Math.abs(st.balance))}{rate && <> · today 1 € = {rate.toLocaleString('en-US')} MZN</>}
           </p>
         )}
-        <dl className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+        <dl className="mt-4 print:mt-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-2 text-sm">
           <div><dt className="text-gray-500 dark:text-gray-400">Owed to BKC</dt>
             <dd className="font-semibold text-emerald-700 dark:text-emerald-400">{amount(st.toUsMzn, st.toUs)}</dd></div>
           <div><dt className="text-gray-500 dark:text-gray-400">Owed to the Palmeiras</dt>
@@ -187,7 +190,7 @@ export default function PalmeirasStatementView({ statement: st, input, eurMznRat
       </>)}
 
       {/* How to read it */}
-      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 text-sm text-gray-700 dark:text-gray-300 space-y-1.5">
+      <div className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-4 print:p-3 text-sm print:text-xs text-gray-700 dark:text-gray-300 space-y-1.5 break-inside-avoid">
         <p className="font-semibold text-gray-800 dark:text-gray-200">How this account works</p>
         <p>Guest paid BKC: BKC owes the Palmeiras their price per night, minus {PALMEIRAS_COMMISSION_PCT}%. Guest paid the Palmeiras: the Palmeiras owes BKC {PALMEIRAS_COMMISSION_PCT}% of what the guest paid. Each stay has one colour, on the timeline, in the table and on the printed sheets:</p>
         <ul className="pl-1 space-y-1">

@@ -59,7 +59,8 @@ describe('PalmeirasTimeline', () => {
     expect(html).not.toContain('138,89 €')
     const withEur = renderToStaticMarkup(<PalmeirasTimeline input={input} statement={buildStatement(input, '2026-10-30')} showEur />)
     expect(withEur).toContain('10,000 MZN · 138,89 €')
-    expect(html.match(/not recorded yet/g)?.length).toBe(1)                  // September only, not November
+    // September only, not November (the screen strip: the paper repeats a bar on each month it crosses)
+    expect(html.split('hidden print:block')[0].match(/not recorded yet/g)?.length).toBe(1)
     expect(html).not.toContain('+ 10,000 MZN')                                    // no button on the shared page
     const admin = renderToStaticMarkup(<PalmeirasTimeline input={input} statement={buildStatement(input, '2026-10-30')}
       onAddRent={() => {}} defaultRentMzn={10000} />)

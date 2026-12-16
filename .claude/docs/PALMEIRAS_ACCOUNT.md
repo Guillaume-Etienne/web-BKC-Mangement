@@ -1,5 +1,10 @@
 # Compte Palmeiras
 
+## Impression PDF de la page partagée — codé le 2026-12-16 (points avec le Palmeiras)
+
+Avant : aucun CSS d'impression → viewport ~700 px en A4 portrait : totaux en 2×2, colonne Description écrasée (5 lignes par mouvement), frise de 4 000 px coupée, couleurs non imprimées.
+Maintenant (`PalmeirasStatementView` + `index.css` `.print-exact` / `.print-fit`) : page à 80 % (`zoom`), couleurs forcées, `@page` **portrait** pour Table/Simplified, **paysage** pour la frise (un `<style>` selon la vue). Frise : à l'écran une bande qui défile ; sur papier **un bloc par mois** (`strip(a, b, W)` dans `PalmeirasTimeline`, `PRINT_CELL_W` 39), un séjour qui chevauche est coupé au bord. Mesuré sur TEST en vrai PDF headless : Table 2 pages, frise 4 pages. Mobile : non traité.
+
 ## Regroupements « simplifiés pour le Palmeiras » + vue Table lisible — codé le 2026-12-15 (migration `2026-12-15_palmeiras_line_groups`)
 
 **Vue Table (commit `14eafb9`)** : une ligne sur deux grisée, **loyer de notre maison en rose** (barre rose à gauche),

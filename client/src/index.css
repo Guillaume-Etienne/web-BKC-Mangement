@@ -39,6 +39,25 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
+/* Palmeiras statement on paper (gui, 2026-12-16). Chrome drops backgrounds when
+   printing, which blanks the white-on-colour bars: force them. `.print-fit`
+   shrinks the table view to ~80 % so an A4 portrait page lays out like a wide
+   screen (the viewport of a portrait page is only ~700 px). */
+@media print {
+  .print-exact, .print-exact * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .print-fit {
+    zoom: 0.8;
+  }
+  /* tighter cells: a ledger line should take one or two lines, not five */
+  .print-fit td,
+  .print-fit th {
+    padding: 0.25rem 0.5rem;
+  }
+}
+
 /* Stacked "card" tables for small screens (opt-in with class `stack-mobile`).
    Below md, each row becomes a block with its cells as label/value lines; the
    header row is hidden and each cell reads its column name from data-label.

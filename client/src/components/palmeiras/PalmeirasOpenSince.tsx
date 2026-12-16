@@ -23,7 +23,7 @@ export default function PalmeirasOpenSince({ open, showEur = false }: { open: Op
   })()
   const late = open.days > 60
   return (
-    <section className={`rounded-xl border p-4 sm:p-5 ${late
+    <section className={`rounded-xl border p-4 sm:p-5 print:p-3 break-inside-avoid ${late
       ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900'
       : 'bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-900'}`}>
       <p className={`text-lg font-bold ${late ? 'text-red-800 dark:text-red-300' : 'text-orange-800 dark:text-orange-300'}`}>
@@ -34,7 +34,7 @@ export default function PalmeirasOpenSince({ open, showEur = false }: { open: Op
         {' · '}<span className="font-semibold text-amber-700 dark:text-amber-400">owed to the Palmeiras {money(open.toPalmeirasMzn, open.toPalmeiras, open.exact, showEur)}</span>
         {' · '}net: <span className="font-semibold">{netText}</span>
       </p>
-      <ul className="mt-3 flex flex-wrap gap-2 text-xs">
+      <ul className="mt-3 print:mt-2 flex flex-wrap gap-2 print:gap-1.5 text-xs">
         {open.months.map(m => (
           <li key={m.month} className="rounded-lg bg-white/80 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-800 px-2.5 py-1.5">
             <span className="font-semibold text-gray-800 dark:text-gray-200">{fmtMonthLong(m.month)}</span>

@@ -15,6 +15,8 @@ import PalmeirasLegend from './PalmeirasLegend'
 import Modal from '../common/Modal'
 
 const CELL_W = 36   // px per day — wider than the planning, the bars carry amounts
+// On paper (page shrunk to 80 %, see .print-fit): 96 px label + 31 days × 39 px = 1 305 px, a landscape A4 page (≈ 1 062 px ÷ 0.8)
+const PRINT_CELL_W = 39
 
 function monthsBetween(from: string, to: string): string[] {
   const out: string[] = []
@@ -151,12 +153,196 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
   }
 
   const label = 'sticky left-0 z-20 shrink-0 w-24 sm:w-32 px-2 border-r border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800'
+  // On paper the label column is a little narrower: a whole month must fit the landscape page.
+  const printLabel = 'shrink-0 w-24 px-2 border-r border-gray-200 bg-gray-50'
+
+  // Each month, with the days it covers in grid positions.
+  const spans = months.map(m => { const from = idx(`${m}-01`); return { m, from, to: from + daysInMonth(m) } })
+
+  /** The grid for the days [a, b), W px a day. The screen draws it once, whole, in
+   *  the scroller; the paper draws one per month (a continuous strip is 4 000 px
+   *  wide: unreadable on A4, gui 2026-12-16). A stay or a rent that crosses the
+   *  edge is cut there, and its name starts again on the next month. */
+  const strip = (a: number, b: number, W: number, lab: string) => {
+    const inWindow = spans.filter(s => s.to > a && s.from < b)
+    const days = Array.from({ length: b - a }, (_, k) => a + k)
+    const width = (b - a) * W
+    return (<>
+      {/* Months */}
+      <div className="flex border-b border-gray-200 dark:border-gray-800">
+        <div className={`${lab} py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400`}>Bungalow</div>
+        {inWindow.map(s => (
+          <div key={s.m} style={{ width: (Math.min(s.to, b) - Math.max(s.from, a)) * W }}
+            className="shrink-0 px-2 py-1.5 text-sm font-semibold text-gray-800 dark:text-gray-200 border-r-2 border-gray-300 dark:border-gray-600">
+            <span className="sticky left-28 sm:left-36 inline-block">{fmtMonthLong(s.m)}</span>
+          </div>
+        ))}
+      </div>
+      {/* Days */}
+      <div className="flex border-b border-gray-200 dark:border-gray-800">
+        <div className={lab} />
+        {days.map(i => {
+          const d = fromISODate(addDaysISO(first, i))
+          const dow = d.getDay()
+          const isToday = i === todayIdx
+          return (
+            <div key={i} style={{ width: W }}
+              className={`shrink-0 text-center py-0.5 leading-tight border-r ${d.getDate() === daysInMonth(addDaysISO(first, i).slice(0, 7))
+                ? 'border-r-2 border-gray-300 dark:border-gray-600' : 'border-gray-100 dark:border-gray-800'}
+                ${isToday ? 'bg-teal-600 text-white' : dow === 0 || dow === 6 ? 'bg-blue-50 dark:bg-blue-950/40 text-gray-500' : 'text-gray-500 dark:text-gray-400'}`}>
+              <div className="text-[10px]">{'SMTWTFS'[dow]}</div>
+              <div className="text-xs font-medium">{d.getDate()}</div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* One row per bungalow */}
+      {bungalows.map(bn => {
+        const stays = input.stays.filter(s => s.bungalow === bn)
+        return (
+          <div key={bn} className="flex border-b border-gray-100 dark:border-gray-800">
+            <div className={`${lab} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
+              <span className="truncate" title={bn}>{bn.replace(/^Bungalow\s+/i, '')}</span>
+            </div>
+            <div className="relative shrink-0 overflow-hidden" style={{ width, height: 52 }}>
+              {/* weekend shading + today */}
+              <div className="absolute inset-0 flex">
+                {days.map(i => {
+                  const dow = fromISODate(addDaysISO(first, i)).getDay()
+                  return <div key={i} style={{ width: W }}
+                    className={`shrink-0 border-r border-gray-100 dark:border-gray-800 ${i === todayIdx
+                      ? 'bg-teal-50 dark:bg-teal-950/40' : dow === 0 || dow === 6 ? 'bg-blue-50/60 dark:bg-blue-950/20' : ''}`} />
+                })}
+              </div>
+              {stays.map((s, i) => {
+                const { nights } = stayAmounts(s)
+                const start = idx(s.check_in) * W + W / 2
+                const l = Math.max(start, a * W)
+                const r = Math.min(start + Math.max(nights * W, W / 2), b * W)
+                if (r <= l) return null
+                const left = l - a * W
+                const barWidth = r - l
+                const amount = stayMoney(input, s, s.paid_direct ? '+' : '')
+                // A 1–2 night bar is too short for a name: booking number and
+                // amount only (the colour says which side), the rest on hover.
+                const short = nights < 3
+                return (
+                  <button type="button" key={i} title={stayTitle(input, s, showEur)} style={{ left, width: barWidth }}
+                    onClick={() => setPicked(s)}
+                    className={`absolute top-1.5 h-10 rounded-md text-white text-left overflow-hidden whitespace-nowrap shadow-sm flex flex-col justify-center leading-tight cursor-pointer hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-teal-500
+                      ${short ? 'px-0.5 items-center text-center' : 'px-1.5 items-start'}
+                      ${STAY_STATUS_CLS[stayStatus(s, today)].bar}
+                      ${s.provisional ? 'opacity-70 outline-2 outline-dashed outline-offset-[-2px] outline-white/80' : ''}`}>
+                    {short ? (<>
+                      <span className="text-[11px] font-semibold">#{s.booking_number}</span>
+                      {!s.grouped && <span className={`${nights === 1 ? 'text-[9px]' : 'text-[11px]'} tabular-nums`}>{amount.replace(/ (MZN|€)$/, '').replace('≈ ', '≈')}</span>}
+                    </>) : (<>
+                      <span className="text-xs font-semibold truncate">{s.guest || `#${s.booking_number}`}</span>
+                      <span className="text-[11px] truncate opacity-95">
+                        #{s.booking_number}{s.grouped ? '' : <> · {amount} {s.paid_direct ? 'BKC' : 'Palm.'}</>}
+                      </span>
+                    </>)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })}
+
+      {/* The house we rent from the Palmeiras, from the 15th to the 15th: one
+          bar per period, drawn like a stay. A period already begun with no
+          rent recorded is flagged — the line most easily forgotten, and the
+          balance is wrong without it. */}
+      {!onlyBungalow && <>
+      <div className="flex border-b border-gray-200 dark:border-gray-800">
+        <div className={`${lab} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
+          <span className="truncate" title="Monthly rent of the house BKC rents from the Palmeiras">🏠 BKC's house</span>
+        </div>
+        <div className="relative shrink-0" style={{ width, height: 44 }}>
+          <div className="absolute inset-0 flex">
+            {inWindow.map(s => <div key={s.m} style={{ width: (Math.min(s.to, b) - Math.max(s.from, a)) * W }} className="shrink-0 border-r-2 border-gray-300 dark:border-gray-600" />)}
+          </div>
+          {rentMonths.map(m => {
+            const rent = input.rents.find(r => r.month === m)
+            const { start, end } = rentPeriod(m)
+            if (!rent && start > today) return null
+            const from = Math.max(a, idx(start))
+            const to = Math.min(b, idx(end))
+            if (to <= a || from >= b || to <= from) return null
+            const style = { left: (from - a) * W + 2, width: (to - from) * W - 4 }
+            const period = `${fmtDate(start)} → ${fmtDate(end)}`
+            // Paid = a payment recorded against this period (the payment is
+            // what counts in the balance; the bar only says so). A rent
+            // settled within a monthly offset is simply left unmarked.
+            // Since 2026-12-04c: a payment that ticked this rent; before, one tied by rent_month.
+            const legacy = rent ? rentPayment(input, m) : null
+            const paid = rent?.settled_on ? { date: rent.settled_on, method: null as string | null } : legacy
+            // The rent is set in meticals; its euros only on request.
+            const rentText = rent
+              ? [rent.amount_mzn ? fmtMznExact(rent.amount_mzn) : null, !rent.amount_mzn || showEur ? fmtEurCents(rent.amount) : null].filter(Boolean).join(' · ')
+              : ''
+            return rent ? (
+              <div key={m} style={style}
+                title={`Rent of BKC's house ${period}: ${rentText}${paid ? ` — paid on ${fmtDate(paid.date)}${paid.method ? ` (${paid.method})` : ''}` : ' — owed to the Palmeiras'}`}
+                className={`absolute top-1.5 h-8 rounded-md text-white text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden
+                  ${paid ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-orange-500 dark:bg-orange-600'}`}>
+                <span className="truncate">
+                  <span className="font-semibold">Rent of BKC's house {period}</span> · {rentText}
+                  {paid && <span className="font-semibold"> · ✓ Paid {fmtDate(paid.date)}</span>}
+                </span>
+                {!paid && onPayRent && (
+                  <button onClick={() => onPayRent(m, rent.amount, rent.amount_mzn ?? null)}
+                    className="shrink-0 px-2 py-0.5 rounded bg-white/90 text-orange-700 font-medium hover:bg-white print:hidden">
+                    Mark paid
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div key={m} style={style}
+                className="absolute top-1.5 h-8 rounded-md border-2 border-dashed border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300 text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden">
+                <span className="truncate">Rent of BKC's house {period} not recorded yet</span>
+                {onAddRent && (
+                  <button onClick={() => onAddRent(m)}
+                    className="shrink-0 px-2 py-0.5 rounded bg-orange-600 text-white font-medium hover:bg-orange-700 print:hidden">
+                    + {defaultRentMzn ? `${defaultRentMzn.toLocaleString('en-US')} MZN` : 'Add'}
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Totals per month */}
+      <div className="flex bg-gray-50 dark:bg-gray-800">
+        <div className={`${lab} py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 flex items-center`}>Month total</div>
+        {inWindow.map(s => {
+          const t = perMonth[s.m]
+          return (
+            <div key={s.m} style={{ width: (Math.min(s.to, b) - Math.max(s.from, a)) * W }}
+              className="shrink-0 px-3 py-2 border-r-2 border-gray-300 dark:border-gray-600 text-xs">
+              <div className="sticky left-28 sm:left-36 inline-flex flex-wrap gap-x-4 gap-y-0.5">
+                <span className="text-gray-600 dark:text-gray-400">🛏 {t?.nights ?? 0} night{t?.nights === 1 ? '' : 's'}</span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">Owed to BKC {monthMoney(t ? t.toUsMzn : 0, t?.toUs ?? 0, t?.exact ?? true)}</span>
+                <span className="font-semibold text-amber-700 dark:text-amber-400">Owed to the Palmeiras {monthMoney(t ? t.toPalmeirasMzn : 0, t?.toPalmeiras ?? 0, t?.exact ?? true)}</span>
+                {t?.rentMzn != null && <span className="text-gray-600 dark:text-gray-400">incl. rent {fmtMznExact(t.rentMzn)}</span>}
+                {s.m > today.slice(0, 7) && <span className="italic text-gray-400">not due yet</span>}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      </>}
+    </>)
+  }
 
   return (
-    <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden">
+    <section className="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-hidden print:overflow-visible">
       <header className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold text-gray-800 dark:text-gray-200">Bungalows timeline</h3>
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1 print:hidden">
           {months.map(m => (
             <button key={m} onClick={() => jumpTo(m)}
               className={`px-2.5 py-1 rounded text-xs font-medium ${m === today.slice(0, 7)
@@ -171,173 +357,18 @@ export default function PalmeirasTimeline({ input, statement, showEur = false, o
       <PalmeirasLegend provisional className="px-4 py-2 border-b border-gray-100 dark:border-gray-800" />
       <p className="px-4 pt-1.5 text-[11px] text-gray-400 dark:text-gray-500 print:hidden">Tap a stay for its details.</p>
 
-      {/* pb: room for Firefox's overlay scrollbar, which would cover the last row. */}
-      <div ref={scroller} className="overflow-x-auto pb-3.5 print:pb-0">
-        <div className="min-w-max">
-          {/* Months */}
-          <div className="flex border-b border-gray-200 dark:border-gray-800">
-            <div className={`${label} py-1.5 text-xs font-semibold text-gray-500 dark:text-gray-400`}>Bungalow</div>
-            {months.map(m => (
-              <div key={m} style={{ width: daysInMonth(m) * CELL_W }}
-                className="shrink-0 px-2 py-1.5 text-sm font-semibold text-gray-800 dark:text-gray-200 border-r-2 border-gray-300 dark:border-gray-600">
-                <span className="sticky left-28 sm:left-36 inline-block">{fmtMonthLong(m)}</span>
-              </div>
-            ))}
-          </div>
-          {/* Days */}
-          <div className="flex border-b border-gray-200 dark:border-gray-800">
-            <div className={label} />
-            {Array.from({ length: totalDays }, (_, i) => {
-              const d = fromISODate(addDaysISO(first, i))
-              const dow = d.getDay()
-              const isToday = i === todayIdx
-              return (
-                <div key={i} style={{ width: CELL_W }}
-                  className={`shrink-0 text-center py-0.5 leading-tight border-r ${d.getDate() === daysInMonth(addDaysISO(first, i).slice(0, 7))
-                    ? 'border-r-2 border-gray-300 dark:border-gray-600' : 'border-gray-100 dark:border-gray-800'}
-                    ${isToday ? 'bg-teal-600 text-white' : dow === 0 || dow === 6 ? 'bg-blue-50 dark:bg-blue-950/40 text-gray-500' : 'text-gray-500 dark:text-gray-400'}`}>
-                  <div className="text-[10px]">{'SMTWTFS'[dow]}</div>
-                  <div className="text-xs font-medium">{d.getDate()}</div>
-                </div>
-              )
-            })}
-          </div>
+      {/* Screen: one strip in a scroller. pb: room for Firefox's overlay scrollbar, which would cover the last row. */}
+      <div ref={scroller} className="overflow-x-auto pb-3.5 print:hidden">
+        <div className="min-w-max">{strip(0, totalDays, CELL_W, label)}</div>
+      </div>
 
-          {/* One row per bungalow */}
-          {bungalows.map(b => {
-            const stays = input.stays.filter(s => s.bungalow === b)
-            return (
-              <div key={b} className="flex border-b border-gray-100 dark:border-gray-800">
-                <div className={`${label} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
-                  <span className="truncate" title={b}>{b.replace(/^Bungalow\s+/i, '')}</span>
-                </div>
-                <div className="relative shrink-0" style={{ width: totalDays * CELL_W, height: 52 }}>
-                  {/* weekend shading + today */}
-                  <div className="absolute inset-0 flex">
-                    {Array.from({ length: totalDays }, (_, i) => {
-                      const dow = fromISODate(addDaysISO(first, i)).getDay()
-                      return <div key={i} style={{ width: CELL_W }}
-                        className={`shrink-0 border-r border-gray-100 dark:border-gray-800 ${i === todayIdx
-                          ? 'bg-teal-50 dark:bg-teal-950/40' : dow === 0 || dow === 6 ? 'bg-blue-50/60 dark:bg-blue-950/20' : ''}`} />
-                    })}
-                  </div>
-                  {stays.map((s, i) => {
-                    const { nights } = stayAmounts(s)
-                    const left = idx(s.check_in) * CELL_W + CELL_W / 2
-                    const width = Math.max(nights * CELL_W, CELL_W / 2)
-                    const amount = stayMoney(input, s, s.paid_direct ? '+' : '')
-                    // A 1–2 night bar is too short for a name: booking number and
-                    // amount only (the colour says which side), the rest on hover.
-                    const short = nights < 3
-                    return (
-                      <button type="button" key={i} title={stayTitle(input, s, showEur)} style={{ left, width }}
-                        onClick={() => setPicked(s)}
-                        className={`absolute top-1.5 h-10 rounded-md text-white text-left overflow-hidden whitespace-nowrap shadow-sm flex flex-col justify-center leading-tight cursor-pointer hover:brightness-110 focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-teal-500
-                          ${short ? 'px-0.5 items-center text-center' : 'px-1.5 items-start'}
-                          ${STAY_STATUS_CLS[stayStatus(s, today)].bar}
-                          ${s.provisional ? 'opacity-70 outline-2 outline-dashed outline-offset-[-2px] outline-white/80' : ''}`}>
-                        {short ? (<>
-                          <span className="text-[11px] font-semibold">#{s.booking_number}</span>
-                          {!s.grouped && <span className={`${nights === 1 ? 'text-[9px]' : 'text-[11px]'} tabular-nums`}>{amount.replace(/ (MZN|€)$/, '').replace('≈ ', '≈')}</span>}
-                        </>) : (<>
-                          <span className="text-xs font-semibold truncate">{s.guest || `#${s.booking_number}`}</span>
-                          <span className="text-[11px] truncate opacity-95">
-                            #{s.booking_number}{s.grouped ? '' : <> · {amount} {s.paid_direct ? 'BKC' : 'Palm.'}</>}
-                          </span>
-                        </>)}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-
-          {/* The house we rent from the Palmeiras, from the 15th to the 15th: one
-              bar per period, drawn like a stay. A period already begun with no
-              rent recorded is flagged — the line most easily forgotten, and the
-              balance is wrong without it. */}
-          {!onlyBungalow && <>
-          <div className="flex border-b border-gray-200 dark:border-gray-800">
-            <div className={`${label} py-2 text-sm font-medium text-gray-800 dark:text-gray-200 flex items-center`}>
-              <span className="truncate" title="Monthly rent of the house BKC rents from the Palmeiras">🏠 BKC's house</span>
-            </div>
-            <div className="relative shrink-0" style={{ width: totalDays * CELL_W, height: 44 }}>
-              <div className="absolute inset-0 flex">
-                {months.map(m => <div key={m} style={{ width: daysInMonth(m) * CELL_W }} className="shrink-0 border-r-2 border-gray-300 dark:border-gray-600" />)}
-              </div>
-              {rentMonths.map(m => {
-                const rent = input.rents.find(r => r.month === m)
-                const { start, end } = rentPeriod(m)
-                if (!rent && start > today) return null
-                const from = Math.max(0, idx(start))
-                const to = Math.min(totalDays, idx(end))
-                if (to <= 0 || from >= totalDays) return null
-                const style = { left: from * CELL_W + 2, width: (to - from) * CELL_W - 4 }
-                const period = `${fmtDate(start)} → ${fmtDate(end)}`
-                // Paid = a payment recorded against this period (the payment is
-                // what counts in the balance; the bar only says so). A rent
-                // settled within a monthly offset is simply left unmarked.
-                // Since 2026-12-04c: a payment that ticked this rent; before, one tied by rent_month.
-                const legacy = rent ? rentPayment(input, m) : null
-                const paid = rent?.settled_on ? { date: rent.settled_on, method: null as string | null } : legacy
-                // The rent is set in meticals; its euros only on request.
-                const rentText = rent
-                  ? [rent.amount_mzn ? fmtMznExact(rent.amount_mzn) : null, !rent.amount_mzn || showEur ? fmtEurCents(rent.amount) : null].filter(Boolean).join(' · ')
-                  : ''
-                return rent ? (
-                  <div key={m} style={style}
-                    title={`Rent of BKC's house ${period}: ${rentText}${paid ? ` — paid on ${fmtDate(paid.date)}${paid.method ? ` (${paid.method})` : ''}` : ' — owed to the Palmeiras'}`}
-                    className={`absolute top-1.5 h-8 rounded-md text-white text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden
-                      ${paid ? 'bg-emerald-500 dark:bg-emerald-600' : 'bg-orange-500 dark:bg-orange-600'}`}>
-                    <span className="truncate">
-                      <span className="font-semibold">Rent of BKC's house {period}</span> · {rentText}
-                      {paid && <span className="font-semibold"> · ✓ Paid {fmtDate(paid.date)}</span>}
-                    </span>
-                    {!paid && onPayRent && (
-                      <button onClick={() => onPayRent(m, rent.amount, rent.amount_mzn ?? null)}
-                        className="shrink-0 px-2 py-0.5 rounded bg-white/90 text-orange-700 font-medium hover:bg-white">
-                        Mark paid
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <div key={m} style={style}
-                    className="absolute top-1.5 h-8 rounded-md border-2 border-dashed border-orange-300 dark:border-orange-700 text-orange-700 dark:text-orange-300 text-xs px-2 flex items-center gap-2 whitespace-nowrap overflow-hidden">
-                    <span className="truncate">Rent of BKC's house {period} not recorded yet</span>
-                    {onAddRent && (
-                      <button onClick={() => onAddRent(m)}
-                        className="shrink-0 px-2 py-0.5 rounded bg-orange-600 text-white font-medium hover:bg-orange-700">
-                        + {defaultRentMzn ? `${defaultRentMzn.toLocaleString('en-US')} MZN` : 'Add'}
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+      {/* Paper: one block per month, a landscape page wide (see the @page in PalmeirasStatementView) */}
+      <div className="hidden print:block">
+        {spans.map(s => (
+          <div key={s.m} className="break-inside-avoid border-t border-gray-200 first:border-t-0 pb-3">
+            {strip(s.from, s.to, PRINT_CELL_W, printLabel)}
           </div>
-
-          {/* Totals per month */}
-          <div className="flex bg-gray-50 dark:bg-gray-800">
-            <div className={`${label} py-2 text-xs font-semibold text-gray-600 dark:text-gray-300 flex items-center`}>Month total</div>
-            {months.map(m => {
-              const t = perMonth[m]
-              return (
-                <div key={m} style={{ width: daysInMonth(m) * CELL_W }}
-                  className="shrink-0 px-3 py-2 border-r-2 border-gray-300 dark:border-gray-600 text-xs">
-                  <div className="sticky left-28 sm:left-36 inline-flex flex-wrap gap-x-4 gap-y-0.5">
-                    <span className="text-gray-600 dark:text-gray-400">🛏 {t?.nights ?? 0} night{t?.nights === 1 ? '' : 's'}</span>
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">Owed to BKC {monthMoney(t ? t.toUsMzn : 0, t?.toUs ?? 0, t?.exact ?? true)}</span>
-                    <span className="font-semibold text-amber-700 dark:text-amber-400">Owed to the Palmeiras {monthMoney(t ? t.toPalmeirasMzn : 0, t?.toPalmeiras ?? 0, t?.exact ?? true)}</span>
-                    {t?.rentMzn != null && <span className="text-gray-600 dark:text-gray-400">incl. rent {fmtMznExact(t.rentMzn)}</span>}
-                    {m > today.slice(0, 7) && <span className="italic text-gray-400">not due yet</span>}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-          </>}
-        </div>
+        ))}
       </div>
       {picked && <StayCard s={picked} input={input} showEur={showEur} today={today} onClose={() => setPicked(null)} onOpenBooking={onOpenBooking} />}
     </section>
