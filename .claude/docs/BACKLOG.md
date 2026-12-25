@@ -4,12 +4,16 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## 🔔 URGENT — réserver l'hôtel Sunset pour la demande Adékua (devis Q-1), 10 → 20/01/2027, 1 couple (**à rappeler à gui à chaque session tant que ce n'est pas fait**)
+- Eux veulent 3 nuits bloquées, puis prolonger si ça leur plaît (10 au maximum). gui, 25/12 : « il nous faudra vite réserver le Sunset ».
+- Tri des demandes du 25/12 (PROD) : résa **#103** créée depuis son formulaire (15 → 24/02, provisoire) — ⬜ **chambre à attribuer** (vue lagune promise, maison à louer en février), ⬜ taxi retour mis à 03:30 (le formulaire donnait l'heure du vol, 09:25) à confirmer ; #078 reliée à sa demande ; 4 demandes perdues avec relance au 01/06/2027 (`follow_up_at`, pas encore visible dans l'app).
+
 ## 🟣 2026-12-25 — Prospects sur le planning (Hébergement → interrupteur « Prospects ») — **codé, à pousser**
 - Conception validée par gui sur maquette (https://claude.ai/artifact/2Va9Zv2y2GQ4dJNFEQEv8r). Détail : ENQUIRIES.md § « Prospects sur le planning ».
 - Migration `2026-12-25_enquiries_prospect_stay` (7 colonnes sur `enquiries`, additif) : **TEST ✅ + PROD ✅ 25/12** par Claude, accord gui (curl anon 42501 sur les deux).
 - Écrans Requests mis à niveau (25/12) : liste (dates exactes, ★, chambres pressenties / à placer, filtres « ★ Serious » et « No exact dates »), bouton « See on the planning » dans la fiche, dates reprises dans relances, nouveau devis (arrivée + nuits), clôture (périmée dès le lendemain du départ), MCP `list_enquiries`.
 - Vérifié : écran réel monté hors ligne avec de fausses données (glisser, dates approx., annuler, convertir, 0 écriture hors `enquiries`), ordinateur + 500 px. ⬜ Reste : vu par gui en vrai, glisser au doigt sur téléphone, enregistrement complet d'une conversion.
-- ⬜ Saisir les vraies dates des demandes ouvertes (elles sont dans les messages) : liste proposée à gui le 25/12, **rien écrit tant qu'il n'a pas validé**.
+- ⬜ Saisir les vraies dates des demandes ouvertes (elles sont dans les messages) : liste proposée à gui le 25/12, **à voir point par point avec lui, rien écrit sans son accord**.
 
 ## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, vu TEST ✅ 25/12 : note seule, Create transfer)
 - `utils/bookingEdits.ts` (testé) : diff entre le formulaire à l'ouverture et à l'enregistrement → chambres, prix figés, séjours externes, voyageurs, paiement et colonnes de la résa non modifiés ne sont plus réécrits. Création inchangée.
