@@ -131,6 +131,8 @@ function App() {
   // palette drops you on a list and the search has to be done twice.
   const [pendingClientId, setPendingClientId] = useState<string | null>(null)
   const [pendingEnquiryId, setPendingEnquiryId] = useState<string | null>(null)
+  // Requests → "See on the planning": the grid opens with Prospects on, on this one.
+  const [pendingProspectId, setPendingProspectId] = useState<string | null>(null)
   // A booking to open prefilled from an accepted quote (Requests → Quotes, step 3).
   const [pendingQuoteBooking, setPendingQuoteBooking] = useState<QuoteBookingStart | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -223,7 +225,7 @@ function App() {
       // Whole rows rather than counts: "unqualified" and "silent" are decided in
       // one place, utils/enquiries.ts, and duplicating either as a SQL filter
       // here would let the Home page and the Requests table disagree.
-      supabase.from('enquiries').select('id, name, status, party_size, arrival_month, wants_lessons, wants_rental, wants_accommodation, last_contact_at, crm_error'),
+      supabase.from('enquiries').select('id, name, status, party_size, arrival_month, arrival_date, departure_date, dates_approx, wants_lessons, wants_rental, wants_accommodation, last_contact_at, crm_error'),
       supabase.from('email_logs').select('booking_id, type, status, sent_at, created_at'),
       // One date, not the whole Palmeiras account (migration 2026-12-04d).
       supabase.rpc('palmeiras_open_since'),
@@ -429,6 +431,7 @@ function App() {
                 />
               )}
               {currentPage === 'planning'   && <PlanningView onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
+                initialProspectId={pendingProspectId} onProspectOpened={() => setPendingProspectId(null)}
                 onOpenEnquiry={id => { setPendingEnquiryId(id); setCurrentPage('requests') }}
                 onStartBooking={start => { setPendingQuoteBooking(start); setCurrentPage('bookings') }}
                 onOpenPalmeiras={bungalow => { setAccountingFocus({ tab: 'palmeiras', bungalow }); setCurrentPage('accounting') }} />}
@@ -443,6 +446,7 @@ function App() {
                 focus={accountingFocus} onFocusUsed={() => setAccountingFocus(null)} />}
               {currentPage === 'activities' && <ActivitiesPage />}
               {currentPage === 'requests'   && <RequestsPage initialEnquiryId={pendingEnquiryId} onEnquiryOpened={() => setPendingEnquiryId(null)}
+                onShowOnPlanning={id => { setPendingProspectId(id); setCurrentPage('planning') }}
                 onStartBooking={start => { setPendingQuoteBooking(start); setCurrentPage('bookings') }}
                 onOpenBooking={id => { setPendingEditBookingId(id); setCurrentPage('bookings') }} />}
             </Suspense>

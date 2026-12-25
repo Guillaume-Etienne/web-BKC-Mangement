@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Enquiry, EnquiryNote } from '../../types/database'
-import { fmtArrivalMonth } from '../../utils/enquiries'
+import { fmtWhen } from '../../utils/enquiries'
 
 /** Where this booking came from — the conversation, read back on the booking.
  *
@@ -49,7 +49,7 @@ export default function EnquiryOriginPanel({ enquiry, gaps = [] }: Props) {
 
   const facts = [
     enquiry.party_size ? `${enquiry.party_size} ${enquiry.party_size > 1 ? 'people' : 'person'}` : null,
-    enquiry.arrival_month ? fmtArrivalMonth(enquiry.arrival_month) : null,
+    enquiry.arrival_month || enquiry.arrival_date ? fmtWhen(enquiry) : null,
     wants || null,
     enquiry.budget_eur ? `€${enquiry.budget_eur} budget` : null,
   ].filter(Boolean).join(' · ')

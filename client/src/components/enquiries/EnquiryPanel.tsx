@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Enquiry, EnquiryNote, EnquirySource, EnquiryStatus } from '../../types/database'
-import { STATUS_META, STATUS_ORDER, fmtArrivalMonth } from '../../utils/enquiries'
+import { STATUS_META, STATUS_ORDER, fmtWhen, hasExactDates, isSettled } from '../../utils/enquiries'
 import { defaultRooms } from '../../utils/prospects'
 import MonthInput from '../common/MonthInput'
 import { todayISO, addDaysISO } from '../../utils/dates'
@@ -33,6 +33,7 @@ interface Props {
   onDeleted?: () => void
   /** Opens a quote in Requests → Quotes (2026-12-10). Absent = no quotes section. */
   onOpenQuote?: (quoteId: string) => void
+  onShowOnPlanning?: (enquiryId: string) => void
 }
 
 interface FormState {
@@ -82,7 +83,7 @@ function statusLabel(s: EnquiryStatus, lang: Lang): string {
   }[s]
 }
 
-export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDeleted, onOpenQuote }: Props) {
+export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDeleted, onOpenQuote, onShowOnPlanning }: Props) {
   const { data: allQuotes, refresh: refreshQuotes } = useQuotes()
   const quotes = enquiry ? allQuotes.filter(q => q.enquiry_id === enquiry.id) : []
   const { lang } = useLanguage()
@@ -410,6 +411,13 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
           className="px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-lg font-medium text-sm">
           {i18n.common.btn_cancel[lang]}
         </button>
+        {/* What is saved, not what is typed: that is what the grid will show. */}
+        {!isNew && enquiry && onShowOnPlanning && hasExactDates(enquiry) && enquiry.departure_date! > todayISO() && !isSettled(enquiry.status) && (
+          <button onClick={() => onShowOnPlanning(enquiry.id)}
+            className="px-4 py-2 border border-violet-400 dark:border-violet-700 bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 rounded-lg font-medium text-sm">
+            {i18n.prospects.btn_see_planning[lang]}
+          </button>
+        )}
         {!isNew && (
           <button onClick={remove}
             className="ml-auto px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 rounded">
@@ -520,7 +528,7 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
             {enquiry && (
               <span className="text-xs text-gray-400 dark:text-gray-500">
                 {i18n.enquiries.ep_last_exchange[lang].replace('{date}', new Date(enquiry.last_contact_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}
-                {enquiry.arrival_month && i18n.enquiries.ep_arriving[lang].replace('{month}', fmtArrivalMonth(enquiry.arrival_month))}
+                {enquiry.arrival_month && i18n.enquiries.ep_arriving[lang].replace('{month}', fmtWhen(enquiry))}
               </span>
             )}
           </div>

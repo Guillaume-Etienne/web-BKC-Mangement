@@ -73,3 +73,15 @@ describe('staleEnquiries', () => {
     expect(staleEnquiries([b, a], NOW).map(r => r.enquiry.name)).toEqual(['Alice', 'Bob'])
   })
 })
+
+describe('staleEnquiries with exact dates', () => {
+  it('closes the day after they would have left, without waiting for the month', () => {
+    const over = mkEnquiry({ arrival_month: '2026-08', arrival_date: '2026-08-28', departure_date: '2026-09-02' })
+    const now = mkEnquiry({ arrival_month: '2026-09', arrival_date: '2026-09-01', departure_date: '2026-09-08' })
+    expect(staleEnquiries([over, now], NOW).map(s => s.reason)).toEqual(['was coming 28 Aug → 2 Sep 2026 — that is over'])
+  })
+  it('a stay running over the end of a month is still alive', () => {
+    const running = mkEnquiry({ arrival_month: '2026-08', arrival_date: '2026-08-28', departure_date: '2026-09-10' })
+    expect(staleEnquiries([running], NOW)).toEqual([])
+  })
+})

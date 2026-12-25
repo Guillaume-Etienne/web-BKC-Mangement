@@ -28,12 +28,14 @@ interface Props {
   /** Set by the global search: open this enquiry straight away. */
   initialEnquiryId?: string | null
   onEnquiryOpened?: () => void
+  /** Opens Planning → Accommodations with the Prospects on, on this enquiry. */
+  onShowOnPlanning?: (enquiryId: string) => void
   /** Quotes, step 3: open the booking wizard prefilled from a quote. */
   onStartBooking?: (start: QuoteBookingStart) => void
   onOpenBooking?: (bookingId: string) => void
 }
 
-export default function RequestsPage({ initialEnquiryId, onEnquiryOpened, onStartBooking, onOpenBooking }: Props) {
+export default function RequestsPage({ initialEnquiryId, onEnquiryOpened, onShowOnPlanning, onStartBooking, onOpenBooking }: Props) {
   const [tab, setTab] = useState<Tab>('enquiries')
   // A quote opened from an enquiry: the Quotes tab is remounted on it.
   const [quoteToOpen, setQuoteToOpen] = useState<string | null>(null)
@@ -87,7 +89,7 @@ export default function RequestsPage({ initialEnquiryId, onEnquiryOpened, onStar
           decided against. */}
       <div className="-mt-4">
         {tab === 'enquiries'
-          ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} onOpenQuote={openQuote} />
+          ? <EnquiriesPage initialEnquiryId={initialEnquiryId} onEnquiryOpened={onEnquiryOpened} onOpenQuote={openQuote} onShowOnPlanning={onShowOnPlanning} />
           : tab === 'forms'
             ? <SubmissionsPage />
             : <div className="max-w-7xl mx-auto px-4 pt-8 pb-8"><QuotesTab key={quoteToOpen ?? 'list'} initialOpenId={quoteToOpen} onStartBooking={onStartBooking} onOpenBooking={onOpenBooking} /></div>}

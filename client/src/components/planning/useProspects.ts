@@ -10,15 +10,15 @@ import { dropPatch, isDated, openProspects } from '../../utils/prospects'
 
 /** State of the "Prospects" switch: what is shown, and the one way to write it.
  *  A change is saved at once (it blocks nothing) and can be undone. */
-export function useProspects() {
+export function useProspects(initialId?: string | null) {
   const { lang } = useLanguage()
   const { data, refresh } = useTable<Enquiry>('enquiries')
   const [rows, setRows] = useState<Enquiry[]>([])
   useEffect(() => setRows(data), [data])
 
-  const [on, setOn] = useState(false)
+  const [on, setOn] = useState(!!initialId)
   const [filter, setFilter] = useState<'all' | 'serious'>('all')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null)
   const [undoStack, setUndoStack] = useState<{ id: string; before: Partial<Enquiry> }[]>([])
 
   const all = useMemo(() => openProspects(rows, todayISO()), [rows])

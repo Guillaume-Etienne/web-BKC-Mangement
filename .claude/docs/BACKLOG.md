@@ -6,9 +6,10 @@
 
 ## 🟣 2026-12-25 — Prospects sur le planning (Hébergement → interrupteur « Prospects ») — **codé, à pousser**
 - Conception validée par gui sur maquette (https://claude.ai/artifact/2Va9Zv2y2GQ4dJNFEQEv8r). Détail : ENQUIRIES.md § « Prospects sur le planning ».
-- Migration `2026-12-25_enquiries_prospect_stay` (7 colonnes sur `enquiries`, additif) : **TEST ✅ 25/12 · PROD ⬜ (attend l'accord de gui) — à passer AVANT le push** ; sans elle rien ne casse, mais dates et placements refusent de s'enregistrer (message d'erreur).
+- Migration `2026-12-25_enquiries_prospect_stay` (7 colonnes sur `enquiries`, additif) : **TEST ✅ + PROD ✅ 25/12** par Claude, accord gui (curl anon 42501 sur les deux).
+- Écrans Requests mis à niveau (25/12) : liste (dates exactes, ★, chambres pressenties / à placer, filtres « ★ Serious » et « No exact dates »), bouton « See on the planning » dans la fiche, dates reprises dans relances, nouveau devis (arrivée + nuits), clôture (périmée dès le lendemain du départ), MCP `list_enquiries`.
 - Vérifié : écran réel monté hors ligne avec de fausses données (glisser, dates approx., annuler, convertir, 0 écriture hors `enquiries`), ordinateur + 500 px. ⬜ Reste : vu par gui en vrai, glisser au doigt sur téléphone, enregistrement complet d'une conversion.
-- ⬜ Saisir les vraies dates des demandes ouvertes (elles sont dans les messages) : sans elles, rien à voir sur la grille.
+- ⬜ Saisir les vraies dates des demandes ouvertes (elles sont dans les messages) : liste proposée à gui le 25/12, **rien écrit tant qu'il n'a pas validé**.
 
 ## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, vu TEST ✅ 25/12 : note seule, Create transfer)
 - `utils/bookingEdits.ts` (testé) : diff entre le formulaire à l'ouverture et à l'enregistrement → chambres, prix figés, séjours externes, voyageurs, paiement et colonnes de la résa non modifiés ne sont plus réécrits. Création inchangée.

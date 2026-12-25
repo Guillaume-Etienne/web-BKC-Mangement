@@ -252,10 +252,13 @@ interface PlanningViewProps {
   onOpenBooking?: (id: string) => void
   onOpenPalmeiras?: (bungalow: string) => void
   onOpenEnquiry?: (id: string) => void
+  /** Arriving from an enquiry: Prospects on, its panel open, its dates in view. */
+  initialProspectId?: string | null
+  onProspectOpened?: () => void
   onStartBooking?: (start: QuoteBookingStart) => void
 }
 
-export default function PlanningView({ onOpenBooking, onOpenPalmeiras, onOpenEnquiry, onStartBooking }: PlanningViewProps = {}) {
+export default function PlanningView({ onOpenBooking, onOpenPalmeiras, onOpenEnquiry, initialProspectId, onProspectOpened, onStartBooking }: PlanningViewProps = {}) {
   const { lang } = useLanguage()
   const { data: accommodations } = useAccommodations()
   const { data: rooms } = useRooms()
@@ -447,7 +450,7 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras, onOpenEnq
   const [unassignedOpen, setUnassignedOpen] = useState(false)
 
   // Prospects over the grid (2026-12-25): off by default, never a booking.
-  const prospects = useProspects()
+  const prospects = useProspects(initialProspectId)
 
   // ── Tabs / lesson view ───────────────────────────────────────────
   const [planningTab, setPlanningTab] = useState<'accommodations' | 'lessons' | 'now' | 'forecast' | 'outlook'>('accommodations')
@@ -462,6 +465,21 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras, onOpenEnq
     if (centerOnToday()) setNavMonthIdx(currentMonthIdx)
     else if (scrollRef.current) scrollRef.current.scrollLeft = 0
   }, [planningTab, centerOnToday, currentMonthIdx])
+  // After the centring above, so it wins: scroll to the prospect we came for.
+  const wantedProspect = initialProspectId ? prospects.dated.find(p => p.id === initialProspectId) : undefined
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!wantedProspect || !el || seasons.length === 0) return
+    const day = daysBetween(toISODate(seasonStart), wantedProspect.from)
+    if (day >= 0 && day < totalDays) {
+      el.scrollLeft = Math.max(0, (day - 3) * CELL_W)
+      const idx = monthGroups.filter(m => m.colStart <= day).length - 1
+      if (idx >= 0) setNavMonthIdx(idx)
+    } else {
+      notifyInfo(i18n.prospects.msg_other_season[lang])
+    }
+    onProspectOpened?.()
+  }, [wantedProspect, seasons, seasonStart, totalDays, monthGroups, onProspectOpened, lang])
   const [weekStart, setWeekStart] = useState<Date>(() => getMondayOfWeek(new Date()))
 
   const weekDays = Array.from({ length: 7 }, (_, i) => {

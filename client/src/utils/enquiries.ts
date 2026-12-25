@@ -39,15 +39,30 @@ export function silenceTone(days: number): string {
   return 'text-gray-400 dark:text-gray-500'
 }
 
-/** `2027-02` → `Feb 2027`. Enquiries carry a month, never a day: at first
- *  contact people say "February", and a made-up day would read as a commitment. */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** `2027-02` → `Feb 2027`: at first contact people say "February". The days,
+ *  once they give them, are in arrival_date / departure_date (fmtWhen). */
 export function fmtArrivalMonth(month: string | null): string {
   if (!month) return '—'
   const [y, m] = month.split('-').map(Number)
   if (!y || !m || m < 1 || m > 12) return month
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-  return `${names[m - 1]} ${y}`
+  return `${MONTHS[m - 1]} ${y}`
 }
+
+/** When they would come, as precisely as we know it: "15 → 24 Feb 2027", "~" in
+ *  front when the dates are approximate, else the month (2026-12-25). */
+export function fmtWhen(e: Pick<Enquiry, 'arrival_month' | 'arrival_date' | 'departure_date' | 'dates_approx'>): string {
+  if (!e.arrival_date) return fmtArrivalMonth(e.arrival_month)
+  const [ay, am, ad] = e.arrival_date.split('-').map(Number)
+  const about = e.dates_approx ? '~ ' : ''
+  if (!e.departure_date) return `${about}from ${ad} ${MONTHS[am - 1]} ${ay}`
+  const [dy, dm, dd] = e.departure_date.split('-').map(Number)
+  const start = ay !== dy ? `${ad} ${MONTHS[am - 1]} ${ay}` : am !== dm ? `${ad} ${MONTHS[am - 1]}` : String(ad)
+  return `${about}${start} → ${dd} ${MONTHS[dm - 1]} ${dy}`
+}
+
+export const hasExactDates = (e: Pick<Enquiry, 'arrival_date' | 'departure_date'>) => !!e.arrival_date && !!e.departure_date
 
 /** The months the arrival band spans, from the earliest arrival on record to the
  *  latest — the same band on every row, so scanning the column shows the season

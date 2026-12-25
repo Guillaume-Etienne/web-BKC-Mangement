@@ -10,10 +10,12 @@ import AttributionPanel from '../components/enquiries/AttributionPanel'
 import SeasonClosePanel from '../components/enquiries/SeasonClosePanel'
 import {
   STATUS_META, STATUS_ORDER, silenceDays, silenceTone, fmtArrivalMonth,
-  isSettled, isQualified, lastSignOfEnquiry, monthBand, groupByArrivalMonth, matchesSearch,
+  isSettled, isQualified, fmtWhen, hasExactDates, lastSignOfEnquiry, monthBand, groupByArrivalMonth, matchesSearch,
   submissionsByEnquiry, SILENCE_WARN_DAYS,
 } from '../utils/enquiries'
 import { thisMonthISO } from '../utils/dates'
+import { toProspect } from '../utils/prospects'
+import { useAccommodations, useRooms } from '../hooks/useAccommodations'
 import Modal from '../components/common/Modal'
 
 /** Just enough of a booking to say "somebody came, and from where". */
@@ -23,8 +25,8 @@ type AttributionSubmissionRow = AttributionSubmission & EnquirySubmission
 
 /** Everything that happens before a booking exists.
  *
- *  Touches neither the planning nor the accounts: an enquiry is someone who
- *  wrote in, not a reservation. Design: .claude/docs/ENQUIRIES.md
+ *  Books nothing and bills nothing: an enquiry is someone who wrote in, not a
+ *  reservation. The planning can sketch it behind its Prospects switch. Design: .claude/docs/ENQUIRIES.md
  *
  *  The table is built to be *scanned*, not read. Two columns do that work: the
  *  arrival band, which shows the season filling up as the eye runs down it, and
@@ -36,7 +38,7 @@ const WANTS = [
   { key: 'wants_accommodation', icon: '🛏' },
 ] as const
 
-type Chip = 'chase' | 'new' | 'nodate'
+type Chip = 'chase' | 'new' | 'nodate' | 'serious'
 
 interface Props {
   /** Set by the global search: open this enquiry's panel straight away. */
@@ -44,11 +46,20 @@ interface Props {
   onEnquiryOpened?: () => void
   /** Opens a quote in Requests → Quotes (the enquiry panel's quotes section). */
   onOpenQuote?: (quoteId: string) => void
+  onShowOnPlanning?: (enquiryId: string) => void
 }
 
-export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpenQuote }: Props) {
+export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpenQuote, onShowOnPlanning }: Props) {
   const { data: enquiries, refresh } = useTable<Enquiry>('enquiries', { order: 'last_contact_at' })
   const { data: sources } = useTable<EnquirySource>('enquiry_sources', { order: 'sort_order' })
+  const { data: rooms } = useRooms()
+  const { data: accommodations } = useAccommodations()
+  const roomLabel = (id: string) => {
+    const r = rooms.find(x => x.id === id)
+    const a = accommodations.find(x => x.id === r?.accommodation_id)
+    if (!r || !a) return null
+    return rooms.filter(x => x.accommodation_id === a.id).length > 1 ? `${a.name}/${r.name}` : a.name
+  }
   // Loaded whole so the search box can look inside the conversation. Fine at a
   // few dozen enquiries a season; if this ever grows, it moves server-side.
   const { data: allNotes } = useTable<EnquiryNote>('enquiry_notes')
@@ -117,7 +128,8 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
     if (statusFilter.size > 0 && !statusFilter.has(e.status)) return false
     if (chips.has('chase') && silenceDays(lastSignOfEnquiry(e, formByEnquiry.get(e.id))) < SILENCE_WARN_DAYS) return false
     if (chips.has('new') && e.status !== 'new') return false
-    if (chips.has('nodate') && e.arrival_month != null) return false
+    if (chips.has('nodate') && hasExactDates(e)) return false
+    if (chips.has('serious') && !e.is_serious) return false
     return true
   }), [scope, notesById, query, statusFilter, chips, formByEnquiry])
 
@@ -163,7 +175,8 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
   const chipDefs: { key: Chip; label: string }[] = [
     { key: 'chase', label: `To chase (${toChase})` },
     { key: 'new', label: 'New' },
-    { key: 'nodate', label: 'No dates' },
+    { key: 'serious', label: '★ Serious' },
+    { key: 'nodate', label: 'No exact dates' },
   ]
 
   return (
@@ -282,6 +295,8 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
                       const form = formByEnquiry.get(e.id)
                       const days = silenceDays(lastSignOfEnquiry(e, form))
                       const noteCount = (notesById.get(e.id) ?? []).length
+                      const p = hasExactDates(e) && !isSettled(e.status) ? toProspect(e) : null
+                      const planned = p ? p.placed.map(roomLabel).filter(Boolean) : []
                       return (
                         <button key={e.id} onClick={() => { setSelected(e.id); setCreating(false) }}
                           className="w-full text-left px-3 py-2 hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors">
@@ -289,6 +304,7 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
                             {/* Who */}
                             <span className="min-w-0 flex-1 sm:flex-none sm:w-56 truncate font-semibold text-sm text-gray-800 dark:text-gray-200">
                               <span className={`inline-block w-2 h-2 rounded-full mr-2 ${STATUS_META[e.status].dot}`} />
+                              {e.is_serious && <span title="Serious" className="mr-1 text-amber-500">★</span>}
                               {e.name}
                               {e.party_size != null && (
                                 <span className="ml-2 text-xs font-normal text-gray-500 dark:text-gray-400">{e.party_size} pers</span>
@@ -296,15 +312,16 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
                             </span>
 
                             {/* When — the band */}
-                            <span className="hidden md:flex items-center gap-0.5 w-40 shrink-0">
+                            <span className="hidden md:flex items-center gap-0.5 w-60 shrink-0">
                               {band.map(m => (
                                 <span key={m} title={fmtArrivalMonth(m)}
                                   className={`h-3 flex-1 rounded-sm ${m === e.arrival_month
                                     ? 'bg-blue-500 dark:bg-blue-400'
                                     : 'bg-gray-200 dark:bg-gray-700'}`} />
                               ))}
-                              <span className="ml-2 text-xs text-gray-500 dark:text-gray-400 w-16 shrink-0">
-                                {fmtArrivalMonth(e.arrival_month)}
+                              <span className={`ml-2 text-xs w-36 shrink-0 ${hasExactDates(e)
+                                ? 'font-medium text-gray-800 dark:text-gray-200' : 'text-gray-500 dark:text-gray-400'}`}>
+                                {fmtWhen(e)}
                               </span>
                             </span>
 
@@ -339,6 +356,20 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
                             <span className={`w-12 shrink-0 text-xs text-right ${silenceTone(days)}`}>{days} j</span>
                           </div>
 
+                          {/* The month heads the group, so on a phone only exact days add anything. */}
+                          {(e.arrival_date || p) && (
+                            <div className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+                              <span className="md:hidden font-medium text-gray-800 dark:text-gray-200 mr-2">{fmtWhen(e)}</span>
+                              {p && !p.group && (
+                                <span className="text-violet-700 dark:text-violet-300">
+                                  {planned.length > 0 && `🏠 ${planned.join(' + ')}`}
+                                  {planned.length > 0 && planned.length < p.rooms && ' · '}
+                                  {planned.length < p.rooms && `${p.rooms - planned.length} room${p.rooms - planned.length > 1 ? 's' : ''} to place`}
+                                </span>
+                              )}
+                              {p?.group && <span className="text-violet-700 dark:text-violet-300">group · {p.rooms} rooms</span>}
+                            </div>
+                          )}
                           {!isQualified(e) && (
                             <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                               <span className="inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-300 font-medium mr-2">
@@ -384,6 +415,7 @@ export default function EnquiriesPage({ initialEnquiryId, onEnquiryOpened, onOpe
               onClose={() => { setSelected(null); setCreating(false) }}
               onDeleted={() => { setSelected(null); setCreating(false); refresh() }}
               onOpenQuote={onOpenQuote}
+              onShowOnPlanning={onShowOnPlanning}
             />
           </div>
         </Modal>

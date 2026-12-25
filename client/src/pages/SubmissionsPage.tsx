@@ -10,7 +10,7 @@ import { activityCountColumns } from '../utils/bookingActivity'
 import { blanksToFill, findExistingClient, normEmail } from '../utils/clientIdentity'
 import { fmtDate } from '../utils/dates'
 import { proposedStay, stayIssues } from '../utils/bileneStay'
-import { findCandidateEnquiries, fmtArrivalMonth } from '../utils/enquiries'
+import { findCandidateEnquiries, fmtWhen } from '../utils/enquiries'
 import { splitName } from '../utils/names'
 import { FALLBACK_TAXI_PRICING } from '../utils/taxiPricing'
 import { travelLabel, travelToStore } from '../utils/travelMode'
@@ -605,7 +605,7 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
           <p className="text-sm text-emerald-900 dark:text-emerald-300">
             📩 Came from the enquiry of <strong>{linkedEnquiry.name}</strong>
             {linkedEnquiry.arrival_month && (
-              <span className="text-xs opacity-80"> · asked about {fmtArrivalMonth(linkedEnquiry.arrival_month)}</span>
+              <span className="text-xs opacity-80"> · asked about {fmtWhen(linkedEnquiry)}</span>
             )}
           </p>
           <p className="text-xs text-emerald-800 dark:text-emerald-400 mt-1">
@@ -694,7 +694,7 @@ function SubmissionDetail({ s, onDone, enquiries, bookings, clients, taxiTrips }
                 <strong>{c.enquiry.name}</strong>
                 <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">
                   {c.reason === 'email' ? 'same email' : 'similar name'}
-                  {c.enquiry.arrival_month && ` · ${fmtArrivalMonth(c.enquiry.arrival_month)}`}
+                  {c.enquiry.arrival_month && ` · ${fmtWhen(c.enquiry)}`}
                 </span>
               </span>
               <button onClick={() => linkEnquiry(c.enquiry.id)} disabled={busy}

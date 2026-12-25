@@ -3,7 +3,7 @@
 // depends on the earlier one (the option needs the quote, the link needs the
 // published copy).
 import { supabase } from '../../lib/supabase'
-import { addDaysISO, todayISO } from '../../utils/dates'
+import { addDaysISO, daysBetween, todayISO } from '../../utils/dates'
 import type { Enquiry, Quote, QuotePriceListRow, SharedLink } from '../../types/database'
 import type { QuoteDoc } from '../../utils/quoteDocument'
 
@@ -21,11 +21,13 @@ export async function createQuote(title: string, enquiry: Enquiry | null): Promi
   const { data: q, error } = await supabase.from('quotes').insert([{
     title,
     enquiry_id: enquiry?.id ?? null,
+    ...(enquiry?.arrival_date ? { arrival_date: enquiry.arrival_date } : {}),
     language: enquiry?.language === 'fr' || enquiry?.language === 'es' ? enquiry.language : 'en',
   }]).select().single()
   if (error || !q) return { error: error?.message ?? 'no quote created' }
   const { error: e2 } = await supabase.from('quote_options').insert([{
-    quote_id: q.id, sort_order: 0, label: 'Option A', party_size: enquiry?.party_size ?? 2, nights: 7,
+    quote_id: q.id, sort_order: 0, label: 'Option A', party_size: enquiry?.party_size ?? 2,
+    nights: enquiry?.arrival_date && enquiry.departure_date ? daysBetween(enquiry.arrival_date, enquiry.departure_date) : 7,
   }])
   if (e2) return { error: `Quote created, but its first option failed: ${e2.message}` }
   return { id: q.id as string }

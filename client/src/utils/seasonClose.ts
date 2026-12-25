@@ -19,8 +19,8 @@
  *  by a counter is a client written off by a machine.
  */
 import type { Enquiry } from '../types/database'
-import { fmtArrivalMonth, isSettled, silenceDays } from './enquiries'
-import { toISOMonth } from './dates'
+import { fmtArrivalMonth, fmtWhen, isSettled, silenceDays } from './enquiries'
+import { toISODate, toISOMonth } from './dates'
 
 /** Long enough that nobody would call it "still in progress". Deliberately far
  *  above SILENCE_WARN_DAYS (7): that one says "chase them today", this one says
@@ -45,7 +45,12 @@ export function staleEnquiries(enquiries: Enquiry[], now: Date = new Date()): St
     if (isSettled(e.status)) continue
     const silence = silenceDays(e.last_contact_at, now)
 
-    if (e.arrival_month && e.arrival_month < thisMonth) {
+    // Exact dates expire on their own day, without waiting for the month to end.
+    if (e.departure_date && e.departure_date < toISODate(now)) {
+      out.push({ enquiry: e, reason: `was coming ${fmtWhen(e)} — that is over` })
+      continue
+    }
+    if (!e.departure_date && e.arrival_month && e.arrival_month < thisMonth) {
       // The month is spelled out, not left as 2026-01: gui has to read this line
       // and decide, and a badly typed month (January meaning next January) shows
       // up here as an obvious mistake rather than being closed in silence.

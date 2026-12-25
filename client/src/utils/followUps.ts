@@ -16,7 +16,7 @@
  */
 import type { Booking, Enquiry, Lang } from '../types/database'
 import type { EnquirySubmission } from './enquiries'
-import { SILENCE_WARN_DAYS, isQualified, isSettled, lastSignOfEnquiry, silenceDays, fmtArrivalMonth } from './enquiries'
+import { SILENCE_WARN_DAYS, isQualified, isSettled, lastSignOfEnquiry, silenceDays, fmtWhen } from './enquiries'
 import { toISODate } from './dates'
 import { i18n } from '../data/i18n'
 
@@ -130,7 +130,7 @@ export function computeFollowUps(input: FollowUpInput, now: Date = new Date(), l
       targetId: e.id,
       name: e.name,
       wants: wantsOfEnquiry(e, lang),
-      when: e.arrival_month ? fmtArrivalMonth(e.arrival_month) : null,
+      when: e.arrival_month || e.arrival_date ? fmtWhen(e) : null,
       silenceDays: silence,
       // A form that has sat there for a week is not the same problem as an
       // unanswered message: the work is to turn it into a booking, not to write

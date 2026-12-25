@@ -26,6 +26,7 @@ export const prospectsI18n = {
   legend_taken:   { fr: 'Chambre déjà prise', en: 'Room already taken', es: 'Habitación ya ocupada' },
   undated:        { fr: 'Sans dates ({n})', en: 'No dates yet ({n})', es: 'Sin fechas ({n})' },
   msg_already:    { fr: '{name} a déjà cette chambre.', en: '{name} already has this room.', es: '{name} ya tiene esta habitación.' },
+  msg_other_season: { fr: 'Ses dates sont hors de la saison affichée : change de saison en haut.', en: 'Their dates are outside the season shown: change the season at the top.', es: 'Sus fechas están fuera de la temporada mostrada: cambie la temporada arriba.' },
   err_save:       { fr: 'Le prospect n\'a PAS été enregistré.', en: 'The prospect was NOT saved.', es: 'El prospecto NO se guardó.' },
   err_dates_order: { fr: 'Le départ doit être après l\'arrivée.', en: 'The departure must be after the arrival.', es: 'La salida debe ser posterior a la llegada.' },
   // Panel (and the enquiry form, for the shared labels)
@@ -47,6 +48,7 @@ export const prospectsI18n = {
   btn_convert:     { fr: 'Convertir en réservation', en: 'Convert to booking', es: 'Convertir en reserva' },
   btn_lost:        { fr: 'Marquer perdu', en: 'Mark as lost', es: 'Marcar como perdido' },
   btn_open:        { fr: 'Ouvrir la demande', en: 'Open the enquiry', es: 'Abrir la consulta' },
+  btn_see_planning: { fr: 'Voir sur le planning', en: 'See on the planning', es: 'Ver en la planificación' },
   why_dates:       { fr: 'Renseigne d\'abord les dates.', en: 'Set the dates first.', es: 'Indique primero las fechas.' },
   why_taken:       { fr: 'Une chambre est déjà prise ({who}).', en: 'A room is already taken ({who}).', es: 'Una habitación ya está ocupada ({who}).' },
   why_missing:     { fr: 'Il reste {n} chambre(s) à choisir.', en: '{n} room(s) still to choose.', es: 'Quedan {n} habitación(es) por elegir.' },

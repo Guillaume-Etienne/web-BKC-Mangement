@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  silenceDays, silenceTone, fmtArrivalMonth, isSettled, isQualified,
+  silenceDays, silenceTone, fmtArrivalMonth, fmtWhen, isSettled, isQualified,
   monthBand, groupByArrivalMonth, matchesSearch, findCandidateEnquiries, SILENCE_WARN_DAYS,
   submissionsByEnquiry, lastSignOfEnquiry, type EnquirySubmission,
 } from './enquiries'
@@ -248,5 +248,17 @@ describe('submissionsByEnquiry / lastSignOfEnquiry', () => {
     const now = new Date('2026-09-12T12:00:00Z')
     expect(silenceDays(e.last_contact_at, now)).toBe(11)
     expect(silenceDays(lastSignOfEnquiry(e, mkSub()), now)).toBe(0)
+  })
+})
+
+describe('fmtWhen', () => {
+  const at = (arrival_date: string | null, departure_date: string | null, dates_approx = false) =>
+    fmtWhen(mkEnquiry({ arrival_month: '2027-02', arrival_date, departure_date, dates_approx }))
+  it('says the days when they are known, the month otherwise', () => {
+    expect(at(null, null)).toBe('Feb 2027')
+    expect(at('2027-02-15', '2027-02-24')).toBe('15 → 24 Feb 2027')
+    expect(at('2027-02-22', '2027-03-02', true)).toBe('~ 22 Feb → 2 Mar 2027')
+    expect(at('2026-12-28', '2027-01-03')).toBe('28 Dec 2026 → 3 Jan 2027')
+    expect(at('2027-02-15', null)).toBe('from 15 Feb 2027')
   })
 })

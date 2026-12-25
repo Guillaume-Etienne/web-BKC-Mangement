@@ -34,6 +34,8 @@ d'avant. La règle ci-dessus tient toujours : tout est sur `enquiries`, rien dan
 - Groupes ≥ 10 pers. : en haut, pas placés, non comptés sauf case cochée. ≥ 14 j de silence : plus pâle.
 - « Convert to booking » ouvre l'assistant prérempli (`QuoteBookingStart` avec `quoteId: null`) ; la
   demande ne passe à « gagnée » qu'une fois la résa enregistrée.
+- Dans Requests : `fmtWhen()` (`utils/enquiries.ts`) dit les jours s'ils sont connus, sinon le mois — à utiliser
+  partout où une demande dit « quand ». Fiche → « See on the planning » ouvre la grille sur ses dates.
 - Code : `utils/prospects.ts` (pur, testé), `components/planning/useProspects.ts`, `ProspectParts.tsx`,
   `ProspectPanel.tsx` ; `useBookingDrag` a gagné `onDrop` et `dropSelector`.
 
