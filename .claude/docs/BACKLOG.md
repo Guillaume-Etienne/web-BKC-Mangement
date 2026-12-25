@@ -4,7 +4,7 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
-## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, jamais vu à l'écran)
+## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, vu TEST ✅ 25/12 : note seule, Create transfer)
 - `utils/bookingEdits.ts` (testé) : diff entre le formulaire à l'ouverture et à l'enregistrement → chambres, prix figés, séjours externes, voyageurs, paiement et colonnes de la résa non modifiés ne sont plus réécrits. Création inchangée.
 - Taxi : en édition, trajet créé **seulement** si la case vient d'être cochée ou via le bouton « Create transfer » (étape Transport). Avant : tout trajet supprimé ou partagé revenait à chaque Save. Conséquence : réactiver une résa annulée ne recrée plus ses taxis, un avertissement s'affiche à l'étape Stay.
 - ⬜ Vu dans le code, pas corrigé : le contrôle de conflit au Save (`hasConflict`) compte aussi les résas **annulées**, contrairement à la liste des chambres.
