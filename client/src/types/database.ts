@@ -1269,7 +1269,7 @@ export interface Enquiry {
   source_other: string | null
   // Qualification — all nullable: an unqualified enquiry is a normal state
   party_size: number | null
-  arrival_month: string | null   // 'YYYY-MM', never a day
+  arrival_month: string | null   // 'YYYY-MM'; follows arrival_date when that is known
   wants_lessons: boolean
   wants_rental: boolean
   wants_accommodation: boolean
@@ -1282,6 +1282,15 @@ export interface Enquiry {
   form_submission_id: string | null
   crm_synced_at: string | null
   crm_error: string | null
+  // Prospects on the planning (2026-12-25) — see utils/prospects.ts. Optional:
+  // absent on a base without that migration.
+  arrival_date?: string | null
+  departure_date?: string | null
+  dates_approx?: boolean
+  rooms_needed?: number | null         // null = worked out from party_size
+  planned_rooms?: string[]             // room ids gui has in mind; blocks nothing
+  is_serious?: boolean
+  count_in_forecast?: boolean | null   // null = all but large groups
 }
 
 export interface EnquiryNote {

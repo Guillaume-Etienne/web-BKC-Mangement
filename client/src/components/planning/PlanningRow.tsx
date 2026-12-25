@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Booking, BookingParticipant, Agency } from '../../types/database'
 import type { DragState, DragMode } from '../../hooks/useBookingDrag'
 import { CELL_W } from '../../hooks/useBookingDrag'
@@ -35,9 +36,18 @@ interface PlanningRowProps {
    *  a cross-row drag stays visible instead of vanishing between its source
    *  row (unchanged until the move is confirmed) and wherever the cursor is. */
   draggedBooking?: Booking | null
+  /** Drawn over the days, after the booking bars (prospects — ProspectBars). */
+  overlay?: ReactNode
+  /** Bars stacked in this row: 1 unless prospects overlap something. */
+  lanes?: number
+  /** A prospect is being dragged over this row. */
+  highlighted?: boolean
 }
 
-export default function PlanningRow({ roomId, label, totalDays, seasonStart, bookings, bookingParticipants, agencies, dragState, onPointerDown, unavailableDays, dropTarget = true, draggedBooking }: PlanningRowProps) {
+/** Height of one stacked bar, gap included. */
+export const LANE_H = 28
+
+export default function PlanningRow({ roomId, label, totalDays, seasonStart, bookings, bookingParticipants, agencies, dragState, onPointerDown, unavailableDays, dropTarget = true, draggedBooking, overlay, lanes = 1, highlighted = false }: PlanningRowProps) {
   const isDropTarget = dropTarget && dragState && dragState.targetRoomId === roomId && dragState.roomId !== roomId
 
   function dateToIdx(dateStr: string): number {
@@ -81,7 +91,7 @@ export default function PlanningRow({ roomId, label, totalDays, seasonStart, boo
 
   return (
     <div
-      className={`flex min-w-max border-b border-gray-200 dark:border-gray-800 ${isDropTarget ? 'bg-blue-100 dark:bg-blue-900/30' : ''}`}
+      className={`flex min-w-max border-b border-gray-200 dark:border-gray-800 ${isDropTarget || highlighted ? 'bg-blue-100 dark:bg-blue-900/30' : ''}`}
       data-room-id={dropTarget ? roomId : undefined}
     >
       {/* Label */}
@@ -89,7 +99,7 @@ export default function PlanningRow({ roomId, label, totalDays, seasonStart, boo
         {label}
       </div>
       {/* Days grid */}
-      <div className="relative shrink-0" style={{ width: `${totalDays * CELL_W}px`, minHeight: '32px' }}>
+      <div className="relative shrink-0" style={{ width: `${totalDays * CELL_W}px`, minHeight: `${4 + lanes * LANE_H}px` }}>
         <div className="flex h-full">
           {Array.from({ length: totalDays }, (_, i) => {
             const d = new Date(seasonStart.getFullYear(), seasonStart.getMonth(), seasonStart.getDate() + i)
@@ -202,6 +212,7 @@ export default function PlanningRow({ roomId, label, totalDays, seasonStart, boo
             </div>
           )
         })()}
+        {overlay}
       </div>
     </div>
   )

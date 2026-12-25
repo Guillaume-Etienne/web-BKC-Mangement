@@ -1121,6 +1121,16 @@ CREATE TABLE enquiries (
   lost_reason     TEXT,
   last_contact_at TIMESTAMPTZ NOT NULL DEFAULT now(),   -- drives the "silence" column
 
+  -- Prospects on the planning (2026-12-25). A sketch: blocks no room, bills nothing.
+  arrival_date      DATE,
+  departure_date    DATE,
+  dates_approx      BOOLEAN NOT NULL DEFAULT false,
+  rooms_needed      INTEGER CONSTRAINT enquiries_rooms_needed_positive CHECK (rooms_needed IS NULL OR rooms_needed > 0),
+  planned_rooms     UUID[] NOT NULL DEFAULT '{}',
+  is_serious        BOOLEAN NOT NULL DEFAULT false,
+  count_in_forecast BOOLEAN,               -- NULL = the app's rule (all but large groups)
+  CONSTRAINT enquiries_dates_order CHECK (arrival_date IS NULL OR departure_date IS NULL OR departure_date > arrival_date),
+
   client_id          UUID REFERENCES clients(id)          ON DELETE SET NULL,
   booking_id         UUID REFERENCES bookings(id)         ON DELETE SET NULL,
   form_submission_id UUID REFERENCES form_submissions(id) ON DELETE SET NULL,

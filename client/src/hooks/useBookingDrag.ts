@@ -11,8 +11,13 @@ export interface DragState {
 }
 
 interface UseBookingDragOptions {
-  onBookingUpdate: (bookingId: string, dayDelta: number, mode: DragMode) => void
-  onBookingMove: (bookingId: string, fromRoomId: string, toRoomId: string) => void
+  onBookingUpdate?: (bookingId: string, dayDelta: number, mode: DragMode) => void
+  onBookingMove?: (bookingId: string, fromRoomId: string, toRoomId: string) => void
+  /** One call for the whole drop, instead of the two above: for a caller that
+   *  writes at once and must not send the dates and the room separately. */
+  onDrop?: (bookingId: string, dayDelta: number, fromRoomId: string, toRoomId: string | null) => void
+  /** Rows a bar can land on. The id is read from data-room-id, else data-drop-id. */
+  dropSelector?: string
   onBookingTap?: (bookingId: string) => void
   gridRef: React.RefObject<HTMLDivElement | null>
 }
@@ -30,7 +35,7 @@ const LONG_PRESS_MS = 350
 // Finger travel during the hold beyond which the gesture is a scroll, not a press.
 const SCROLL_SLOP_PX = 10
 
-export function useBookingDrag({ onBookingUpdate, onBookingMove, onBookingTap, gridRef }: UseBookingDragOptions) {
+export function useBookingDrag({ onBookingUpdate, onBookingMove, onDrop, onBookingTap, gridRef, dropSelector = '[data-room-id]' }: UseBookingDragOptions) {
   const [dragState, setDragState] = useState<DragState | null>(null)
   // Touch gesture waiting for its long press (not yet a drag).
   const pending = useRef<{ bookingId: string; timer: number } | null>(null)
@@ -101,11 +106,11 @@ export function useBookingDrag({ onBookingUpdate, onBookingMove, onBookingTap, g
     const grid = gridRef.current
     let targetRoomId: string | null = null
     if (grid) {
-      const rows = grid.querySelectorAll('[data-room-id]')
+      const rows = grid.querySelectorAll(dropSelector)
       for (const row of rows) {
         const rect = row.getBoundingClientRect()
         if (e.clientY >= rect.top && e.clientY <= rect.bottom) {
-          targetRoomId = row.getAttribute('data-room-id')
+          targetRoomId = row.getAttribute('data-room-id') ?? row.getAttribute('data-drop-id')
           break
         }
       }
@@ -114,7 +119,7 @@ export function useBookingDrag({ onBookingUpdate, onBookingMove, onBookingTap, g
     if (newDelta !== dragState.dayDelta || targetRoomId !== dragState.targetRoomId) {
       setDragState(prev => prev ? { ...prev, dayDelta: newDelta, targetRoomId } : null)
     }
-  }, [dragState, gridRef, endTouchGesture])
+  }, [dragState, gridRef, dropSelector, endTouchGesture])
 
   const onPointerUp = useCallback(() => {
     // Finger lifted before the long press fired and without scrolling: a tap.
@@ -130,8 +135,9 @@ export function useBookingDrag({ onBookingUpdate, onBookingMove, onBookingTap, g
     const dayChanged = dragState.dayDelta !== 0
     const changedRoom = dragState.targetRoomId !== null && dragState.targetRoomId !== dragState.roomId
     if (dayChanged || changedRoom) {
-      if (dayChanged) onBookingUpdate(dragState.bookingId, dragState.dayDelta, dragState.mode)
-      if (changedRoom) onBookingMove(dragState.bookingId, dragState.roomId, dragState.targetRoomId!)
+      if (onDrop) onDrop(dragState.bookingId, dragState.dayDelta, dragState.roomId, changedRoom ? dragState.targetRoomId : null)
+      if (dayChanged) onBookingUpdate?.(dragState.bookingId, dragState.dayDelta, dragState.mode)
+      if (changedRoom) onBookingMove?.(dragState.bookingId, dragState.roomId, dragState.targetRoomId!)
     } else if (!moved.current && !wasLongPress) {
       // Zero net change AND the pointer never really left its spot: a tap.
       // (A long press released in place is not a tap: it was a pick-up.)
@@ -140,7 +146,7 @@ export function useBookingDrag({ onBookingUpdate, onBookingMove, onBookingTap, g
     // Otherwise: dragged around (e.g. up and back) but ended up producing no
     // change — silently snap back, do not open anything.
     setDragState(null)
-  }, [dragState, onBookingUpdate, onBookingMove, onBookingTap, endTouchGesture])
+  }, [dragState, onBookingUpdate, onBookingMove, onDrop, onBookingTap, endTouchGesture])
 
   // The browser took the gesture over (scroll, system gesture): drop everything,
   // never commit a half-finished drag.

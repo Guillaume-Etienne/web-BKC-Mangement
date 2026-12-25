@@ -131,9 +131,10 @@ export function busyRoomIds(
 /** Handed from the quote editor to the booking wizard (App keeps it while the
  *  page changes). Everything is already decided here: the wizard only shows it. */
 export interface QuoteBookingStart {
-  quoteId: string
-  quoteNumber: number
-  optionId: string
+  /** null = straight from a prospect on the planning, no quote behind it. */
+  quoteId: string | null
+  quoteNumber: number | null
+  optionId: string | null
   enquiryId: string | null
   plan: QuoteBookingPlan
   /** An existing client (linked to the enquiry, or same email), else who to create. */

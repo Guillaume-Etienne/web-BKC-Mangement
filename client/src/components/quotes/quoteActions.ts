@@ -90,15 +90,17 @@ export async function publishQuote(p: PublishInput): Promise<{ token: string; fi
  *  to it, the enquiry is won (as when a booking is made from its form).
  *  Returns what failed, for the caller to say — the booking itself exists. */
 export async function linkQuoteToBooking(
-  q: { quoteId: string; optionId: string | null; enquiryId: string | null },
+  q: { quoteId: string | null; optionId: string | null; enquiryId: string | null },
   bookingId: string, clientId: string,
 ): Promise<string | null> {
   const problems: string[] = []
-  const { error } = await supabase.from('quotes')
-    .update({ booking_id: bookingId, client_id: clientId, status: 'accepted', updated_at: new Date().toISOString() })
-    .eq('id', q.quoteId)
-  if (error) problems.push(`the quote was not marked accepted (${error.message})`)
-  if (q.optionId) {
+  if (q.quoteId) {
+    const { error } = await supabase.from('quotes')
+      .update({ booking_id: bookingId, client_id: clientId, status: 'accepted', updated_at: new Date().toISOString() })
+      .eq('id', q.quoteId)
+    if (error) problems.push(`the quote was not marked accepted (${error.message})`)
+  }
+  if (q.quoteId && q.optionId) {
     const { error: e1 } = await supabase.from('quote_options').update({ is_chosen: false }).eq('quote_id', q.quoteId).neq('id', q.optionId)
     const { error: e2 } = await supabase.from('quote_options').update({ is_chosen: true }).eq('id', q.optionId)
     if (e1 || e2) problems.push(`the chosen option was not starred (${(e1 ?? e2)!.message})`)

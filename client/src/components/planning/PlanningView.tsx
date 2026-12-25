@@ -8,9 +8,14 @@ import LessonWeekView from './LessonWeekView'
 import NowView from './NowView'
 import ForecastView from './ForecastView'
 import OutlookView from './OutlookView'
+import { useProspects } from './useProspects'
+import { ProspectBars, ProspectControls, ProspectLegend, ProspectNights, ProspectsToPlace, UndatedProspects } from './ProspectParts'
+import ProspectPanel from './ProspectPanel'
+import { nightlyRooms, stackLanes } from '../../utils/prospects'
+import type { QuoteBookingStart } from '../../utils/quoteToBooking'
 import type { Booking, BookingRoom, Lesson, DayActivity, EquipmentRental, HouseRental, PriceItem, BookingParticipant, Room, Accommodation, AccommodationType, Season, Lang } from '../../types/database'
 import { seasonWindowAt, seasonOffsetBounds, monthColumns } from '../../utils/seasonWindow'
-import { toISODate, fromISODate, localeTag } from '../../utils/dates'
+import { toISODate, fromISODate, localeTag, daysBetween } from '../../utils/dates'
 import { stayBookings } from '../../utils/dayVisitor'
 import { saveWalkIn, type WalkInRequest } from './walkInSave'
 import { useBookingDrag, CELL_W, type DragMode } from '../../hooks/useBookingDrag'
@@ -243,7 +248,14 @@ function getMondayOfWeek(date: Date): Date {
   return d
 }
 
-export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpenBooking?: (id: string) => void; onOpenPalmeiras?: (bungalow: string) => void } = {}) {
+interface PlanningViewProps {
+  onOpenBooking?: (id: string) => void
+  onOpenPalmeiras?: (bungalow: string) => void
+  onOpenEnquiry?: (id: string) => void
+  onStartBooking?: (start: QuoteBookingStart) => void
+}
+
+export default function PlanningView({ onOpenBooking, onOpenPalmeiras, onOpenEnquiry, onStartBooking }: PlanningViewProps = {}) {
   const { lang } = useLanguage()
   const { data: accommodations } = useAccommodations()
   const { data: rooms } = useRooms()
@@ -433,6 +445,9 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
   }, [gridBookings, resolvedBookingRooms, seasonStart, seasonEnd])
 
   const [unassignedOpen, setUnassignedOpen] = useState(false)
+
+  // Prospects over the grid (2026-12-25): off by default, never a booking.
+  const prospects = useProspects()
 
   // ── Tabs / lesson view ───────────────────────────────────────────
   const [planningTab, setPlanningTab] = useState<'accommodations' | 'lessons' | 'now' | 'forecast' | 'outlook'>('accommodations')
@@ -981,6 +996,36 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
   const { dragState, onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = useBookingDrag({
     onBookingUpdate, onBookingMove, onBookingTap, gridRef,
   })
+  const { dragState: prospectDrag, onPointerDown: onProspectDown, onPointerMove: onProspectMove,
+    onPointerUp: onProspectUp, onPointerCancel: onProspectCancel } = useBookingDrag({
+    onDrop: prospects.drop, onBookingTap: prospects.select, gridRef,
+    dropSelector: '[data-room-id], [data-drop-id]',
+  })
+
+  /** Why a prospect cannot have this room over its dates, or null. */
+  const roomTakenBy = (roomId: string, from: string, to: string): string | null => {
+    const b = getBookingsForRoom(roomId).find(x => x.status !== 'cancelled' && x.check_in < to && from < x.check_out)
+    if (b) return b.client ? `${b.client.first_name} ${b.client.last_name}`.trim() : `#${b.booking_number}`
+    const closed = unavailableByAccommodation.get(rooms.find(r => r.id === roomId)?.accommodation_id ?? '')
+    if (!closed) return null
+    const a = Math.max(0, daysBetween(toISODate(seasonStart), from))
+    const z = Math.min(totalDays, daysBetween(toISODate(seasonStart), to))
+    for (let i = a; i < z; i++) if (closed.has(i)) return i18n.pages.legend_not_rented[lang]
+    return null
+  }
+  // Houses and bungalows only: "other" places (San Martinho…) are not ours to run out of.
+  const nights = !prospects.on ? null : nightlyRooms({
+    startISO: toISODate(seasonStart), totalDays, prospects: prospects.dated,
+    rooms: activeAccommodations.filter(a => a.type !== 'other').flatMap(a => rooms
+      .filter(r => r.accommodation_id === a.id).map(r => ({ id: r.id, closed: unavailableByAccommodation.get(a.id) }))),
+    stays: resolvedBookingRooms.flatMap(br => {
+      const b = gridBookings.find(x => x.id === br.booking_id)
+      return b && b.status !== 'cancelled' ? [{ roomId: br.room_id, from: b.check_in, to: b.check_out }] : []
+    }),
+    unassigned: unassignedBookings.map(b => ({ from: b.check_in, to: b.check_out })),
+  })
+  const selectedProspect = prospects.on ? prospects.all.find(p => p.id === prospects.selectedId) ?? null : null
+
   // Looked up once per render for the drop-preview bar every row can paint
   // itself, rather than each row re-deriving it from the full booking list.
   const draggedBooking = dragState ? bookings.find(b => b.id === dragState.bookingId) ?? null : null
@@ -1074,6 +1119,8 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
               </div>
             )}
 
+            <ProspectControls prospects={prospects} nights={nights} startISO={toISODate(seasonStart)} />
+
             {/* Legend */}
             <div className="flex flex-wrap gap-3 md:gap-4 mb-3 md:mb-4 text-xs md:text-sm text-gray-700 dark:text-gray-300">
               <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-500 inline-block" /> {i18n.bookings.status_confirmed[lang]}</span>
@@ -1083,15 +1130,16 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
               {unassignedBookings.length > 0 && (
                 <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-200 dark:bg-amber-900/60 border border-amber-300 dark:border-amber-800 inline-block" /> {i18n.pages.legend_unassigned[lang]}</span>
               )}
+              {prospects.on && <ProspectLegend />}
             </div>
 
             {/* Grid */}
             <div
               ref={scrollRef}
               className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-x-auto md:overflow-auto md:max-h-[calc(100vh-14rem)] select-none bg-white dark:bg-gray-900"
-              onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={onPointerCancel}
+              onPointerMove={e => { onPointerMove(e); onProspectMove(e) }}
+              onPointerUp={() => { onPointerUp(); onProspectUp() }}
+              onPointerCancel={() => { onPointerCancel(); onProspectCancel() }}
             >
               {/* Both header rows stay pinned while the grid scrolls vertically (desktop) */}
               <div className="sticky top-0 z-30 min-w-max">
@@ -1148,6 +1196,10 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
                     style={{ left: 80 + todayIndex * CELL_W, width: CELL_W }}
                   />
                 )}
+                {prospects.on && (
+                  <ProspectsToPlace prospects={prospects} totalDays={totalDays} seasonStart={seasonStart}
+                    drag={prospectDrag} onPointerDown={onProspectDown} />
+                )}
                 {/* No-room section, above the accommodations: what has no place
                     to sleep is read before what already has one. It disappears
                     entirely once every booking of the season is assigned. */}
@@ -1198,9 +1250,19 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
                         const unavailableDays = unavailableByAccommodation.get(acc.id)
                         return (
                           <div key={acc.id}>
-                            {accRooms.map((room) => (
+                            {accRooms.map((room) => {
+                              const here = prospects.on ? prospects.dated.filter(p => p.placed.includes(room.id)) : []
+                              const stack = stackLanes(here, getBookingsForRoom(room.id).map(b => ({ from: b.check_in, to: b.check_out })))
+                              return (
                               <PlanningRow
                                 key={room.id}
+                                lanes={stack.count}
+                                highlighted={prospectDrag?.targetRoomId === room.id && prospectDrag.roomId !== room.id}
+                                overlay={prospects.on && (
+                                  <ProspectBars roomId={room.id} items={here} lanes={stack.lanes} prospects={prospects}
+                                    totalDays={totalDays} seasonStart={seasonStart} drag={prospectDrag}
+                                    onPointerDown={onProspectDown} takenBy={roomTakenBy} />
+                                )}
                                 roomId={room.id}
                                 label={accRooms.length > 1 ? `${acc.name}/${room.name}` : acc.name}
                                 totalDays={totalDays}
@@ -1213,18 +1275,28 @@ export default function PlanningView({ onOpenBooking, onOpenPalmeiras }: { onOpe
                                 onPointerDown={onPointerDown}
                                 unavailableDays={unavailableDays}
                               />
-                            ))}
+                              )
+                            })}
                           </div>
                         )
                       })}
                     </div>
                   )
                 })}
+                {nights && <ProspectNights nights={nights} totalDays={totalDays} seasonStart={seasonStart} />}
                 <TotalsRow label="Tot Guest" totalDays={totalDays} seasonStart={seasonStart} bookings={gridBookings} bookingParticipants={bookingParticipants} type="guests" />
                 <TotalsRow label="Tot less" totalDays={totalDays} seasonStart={seasonStart} bookings={gridBookings} bookingParticipants={bookingParticipants} type="lessons" />
                 <TotalsRow label="Tot rent" totalDays={totalDays} seasonStart={seasonStart} bookings={gridBookings} bookingParticipants={bookingParticipants} type="equipment" />
               </div>
             </div>
+            {prospects.on && <UndatedProspects prospects={prospects} />}
+            {selectedProspect && (
+              <ProspectPanel key={selectedProspect.id} prospect={selectedProspect} prospects={prospects}
+                rooms={activeAccommodations.flatMap(acc => visibleRoomsFor(acc).map(r => ({
+                  id: r.id, label: rooms.filter(x => x.accommodation_id === acc.id).length > 1 ? `${acc.name}/${r.name}` : acc.name })))}
+                allRooms={rooms} accommodations={accommodations} clients={clients}
+                takenBy={roomTakenBy} onOpenEnquiry={onOpenEnquiry} onStartBooking={onStartBooking} />
+            )}
           </>
         )}
 

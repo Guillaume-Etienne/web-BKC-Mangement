@@ -14,6 +14,7 @@ import { enquiriesI18n } from './enquiries'
 import { followupsI18n } from './followups'
 import { planningI18n } from './planning'
 import { toCheckI18n } from './toCheck'
+import { prospectsI18n } from './prospects'
 
 // ─── Aggregated i18n object ──────────────────────────────────────────────────
 export const i18n = {
@@ -31,6 +32,7 @@ export const i18n = {
   followups: followupsI18n,
   planning: planningI18n,
   toCheck: toCheckI18n,
+  prospects: prospectsI18n,
 }
 
 // ─── Type exports ────────────────────────────────────────────────────────────

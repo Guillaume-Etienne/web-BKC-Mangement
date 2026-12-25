@@ -15,8 +15,27 @@ Pourquoi c'est non négociable : `computeSeasonTotals` n'exclut que les réserva
 **annulées**. Une `provisional` compte à 100 % dans le CA et dans l'encours. Dix prospects qui
 ne viendront jamais et le résultat est faux de plusieurs milliers d'euros.
 
-**Décision gui : une demande n'apparaît pas dans le planning.** À rediscuter un jour si le
+**Décision gui (août) : une demande n'apparaît pas dans le planning** — *revue le 2026-12-25 : elle
+peut s'y dessiner derrière un interrupteur, sans rien bloquer, voir juste après.* À rediscuter un jour si le
 besoin de poser des options se fait sentir ; ce n'est pas le cas aujourd'hui.
+
+## Prospects sur le planning (2026-12-25)
+
+Planning → Hébergement, interrupteur **Prospects**, éteint par défaut : éteint, la grille est celle
+d'avant. La règle ci-dessus tient toujours : tout est sur `enquiries`, rien dans `bookings`.
+
+- Colonnes : `arrival_date`, `departure_date`, `dates_approx`, `rooms_needed` (NULL = 2 pers./chambre),
+  `planned_rooms` (uuid[], sans FK), `is_serious`, `count_in_forecast` (NULL = règle de l'app).
+  `arrival_month` suit `arrival_date` quand elle existe.
+- Affichés : demandes ouvertes, sans résa, pas passées. Sans dates → liste repliée sous la grille.
+- Glisser = enregistré tout de suite, avec « Undo ». Le jour ne bouge que si les dates sont approximatives.
+- Violet plein = deux prospects sur la même chambre (permis) ; rouge = chambre prise ou non louée.
+- « Rooms left » / « If all come » : maisons + bungalows seulement ; une résa sans chambre en prend une.
+- Groupes ≥ 10 pers. : en haut, pas placés, non comptés sauf case cochée. ≥ 14 j de silence : plus pâle.
+- « Convert to booking » ouvre l'assistant prérempli (`QuoteBookingStart` avec `quoteId: null`) ; la
+  demande ne passe à « gagnée » qu'une fois la résa enregistrée.
+- Code : `utils/prospects.ts` (pur, testé), `components/planning/useProspects.ts`, `ProspectParts.tsx`,
+  `ProspectPanel.tsx` ; `useBookingDrag` a gagné `onDrop` et `dropSelector`.
 
 ## Où ça vit — **arrêté le 2026-08-15**
 

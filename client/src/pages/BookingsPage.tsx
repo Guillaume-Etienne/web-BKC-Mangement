@@ -2113,7 +2113,7 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
       refreshTaxiTrips()
     }
 
-    // 8. Born from a quote: the quote is accepted and points here, the enquiry is won.
+    // 8. Born from a quote or a prospect: the quote (if any) is accepted and points here, the enquiry is won.
     if (isNew && wizard.fromQuote) {
       const f = wizard.fromQuote
       const linkErr = await linkQuoteToBooking({ quoteId: f.quoteId, optionId: f.optionId, enquiryId: f.enquiryId }, bookingId, clientId)

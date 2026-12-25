@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import type { Enquiry, EnquiryNote, EnquirySource, EnquiryStatus } from '../../types/database'
 import { STATUS_META, STATUS_ORDER, fmtArrivalMonth } from '../../utils/enquiries'
+import { defaultRooms } from '../../utils/prospects'
 import MonthInput from '../common/MonthInput'
 import { todayISO, addDaysISO } from '../../utils/dates'
 import { useLanguage } from '../../contexts/LanguageContext'
@@ -41,6 +42,8 @@ interface FormState {
   party_size: string; arrival_month: string; budget_eur: string
   wants_lessons: boolean; wants_rental: boolean; wants_accommodation: boolean
   status: EnquiryStatus; lost_reason: string
+  arrival_date: string; departure_date: string; dates_approx: boolean
+  rooms_needed: string; is_serious: boolean
 }
 
 function toForm(e: Enquiry | null): FormState {
@@ -56,6 +59,11 @@ function toForm(e: Enquiry | null): FormState {
     wants_accommodation: e?.wants_accommodation ?? false,
     status: e?.status ?? 'new',
     lost_reason: e?.lost_reason ?? '',
+    arrival_date: e?.arrival_date ?? '',
+    departure_date: e?.departure_date ?? '',
+    dates_approx: e?.dates_approx ?? false,
+    rooms_needed: e?.rooms_needed != null ? String(e.rooms_needed) : '',
+    is_serious: e?.is_serious ?? false,
   }
 }
 
@@ -112,7 +120,21 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
 
   async function save() {
     if (!form.name.trim()) return
+    if (form.arrival_date && form.departure_date && form.departure_date <= form.arrival_date) {
+      notifyError(i18n.prospects.err_dates_order[lang]); return
+    }
     setSaving(true)
+    // Only what changed goes out: a base without the 2026-12-25 columns keeps
+    // saving everything else.
+    const was = toForm(enquiry)
+    const stay = {
+      ...(form.arrival_date !== was.arrival_date ? { arrival_date: form.arrival_date || null } : {}),
+      ...(form.departure_date !== was.departure_date ? { departure_date: form.departure_date || null } : {}),
+      ...(form.dates_approx !== was.dates_approx ? { dates_approx: form.dates_approx } : {}),
+      ...(form.rooms_needed !== was.rooms_needed
+        ? { rooms_needed: form.rooms_needed.trim() === '' ? null : Math.max(1, parseInt(form.rooms_needed, 10)) } : {}),
+      ...(form.is_serious !== was.is_serious ? { is_serious: form.is_serious } : {}),
+    }
     const row = {
       name: form.name.trim(),
       email: form.email.trim() || null,
@@ -121,13 +143,14 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
       source_id: form.source_id || null,
       source_other: form.source_other.trim() || null,
       party_size: form.party_size.trim() === '' ? null : parseInt(form.party_size, 10),
-      arrival_month: form.arrival_month || null,
+      arrival_month: form.arrival_date ? form.arrival_date.slice(0, 7) : form.arrival_month || null,
       budget_eur: form.budget_eur.trim() === '' ? null : parseFloat(form.budget_eur),
       wants_lessons: form.wants_lessons,
       wants_rental: form.wants_rental,
       wants_accommodation: form.wants_accommodation,
       status: form.status,
       lost_reason: form.status === 'lost' ? (form.lost_reason.trim() || null) : null,
+      ...stay,
     }
     const { error } = isNew
       ? await supabase.from('enquiries').insert([{ ...row, channel: 'manual' }])
@@ -292,10 +315,36 @@ export default function EnquiryPanel({ enquiry, sources, onSaved, onClose, onDel
             </div>
             <div>
               <label className={labelCls}>{i18n.enquiries.ep_label_when[lang]}</label>
-              {/* A month, never a day: "February" is what people say, and an
-                  invented day reads like a commitment. */}
-              <MonthInput value={form.arrival_month} allowEmpty
-                onChange={v => set('arrival_month', v)} className="w-full" />
+              {/* A month is what people say first ("February"). The days below are
+                  for when they give them; the month then follows the arrival. */}
+              <MonthInput value={form.arrival_date ? form.arrival_date.slice(0, 7) : form.arrival_month} allowEmpty
+                onChange={v => { if (!form.arrival_date) set('arrival_month', v) }} className="w-full" />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="enq-arrival">{i18n.prospects.label_arrival[lang]}</label>
+              <input id="enq-arrival" type="date" value={form.arrival_date}
+                onChange={e => set('arrival_date', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="enq-departure">{i18n.prospects.label_departure[lang]}</label>
+              <input id="enq-departure" type="date" value={form.departure_date} min={form.arrival_date || undefined}
+                onChange={e => set('departure_date', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls} htmlFor="enq-rooms">{i18n.prospects.label_rooms_needed[lang]}</label>
+              <input id="enq-rooms" type="number" min="1" value={form.rooms_needed}
+                placeholder={String(defaultRooms(parseInt(form.party_size, 10) || null))}
+                onChange={e => set('rooms_needed', e.target.value)} className={inputCls} />
+            </div>
+            <div className="flex flex-col justify-end gap-1.5 text-sm text-gray-700 dark:text-gray-300">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={form.dates_approx} onChange={e => set('dates_approx', e.target.checked)} />
+                {i18n.prospects.label_approx[lang]}
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" checked={form.is_serious} onChange={e => set('is_serious', e.target.checked)} />
+                {i18n.prospects.label_serious[lang]}
+              </label>
             </div>
           </div>
 

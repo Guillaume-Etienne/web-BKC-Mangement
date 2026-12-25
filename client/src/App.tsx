@@ -429,6 +429,8 @@ function App() {
                 />
               )}
               {currentPage === 'planning'   && <PlanningView onOpenBooking={(id) => { setPendingEditBookingId(id); setCurrentPage('bookings') }}
+                onOpenEnquiry={id => { setPendingEnquiryId(id); setCurrentPage('requests') }}
+                onStartBooking={start => { setPendingQuoteBooking(start); setCurrentPage('bookings') }}
                 onOpenPalmeiras={bungalow => { setAccountingFocus({ tab: 'palmeiras', bungalow }); setCurrentPage('accounting') }} />}
               {currentPage === 'bookings'   && <BookingsPage initialEditBookingId={pendingEditBookingId} onEditOpened={() => setPendingEditBookingId(null)}
                 quoteBooking={pendingQuoteBooking} onQuoteBookingOpened={() => setPendingQuoteBooking(null)} />}
