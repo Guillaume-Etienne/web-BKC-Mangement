@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { whatBlocksDelete, deleteErrorMessage } from '../utils/deleteGuard'
 import { supabase } from '../lib/supabase'
 import { useLanguage } from '../contexts/LanguageContext'
@@ -30,6 +30,7 @@ import { askConfirm } from '../lib/confirm'
 import type { QuoteBookingStart } from '../utils/quoteToBooking'
 import { linkQuoteToBooking } from '../components/quotes/quoteActions'
 import NumInput from '../components/common/NumInput'
+import { changedFields, editedParts, shouldCreateTransfer } from '../utils/bookingEdits'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -93,6 +94,9 @@ interface WizardData {
   travel_columns: boolean
   taxi_arrival: boolean
   taxi_departure: boolean
+  /** Editing: "Create transfer" was pressed for a leg ticked long ago with no trip. */
+  create_arrival_trip: boolean
+  create_departure_trip: boolean
   taxi_driver_id: string | null  // pre-assigned driver for auto-created trips
   /** €/trip agreed in a quote (step 3, 2026-12-10); null = the usual tariff. */
   taxi_price_eur: number | null
@@ -116,7 +120,7 @@ const EMPTY_WIZARD: WizardData = {
   participants: [], loaded_participant_ids: [], couples_count: 0, children_count: 0,
   arrival_time: '', departure_time: '',
   arrival_by: '', arrival_detail: '', departure_by: '', departure_detail: '', travel_columns: false,
-  taxi_arrival: false, taxi_departure: false, taxi_driver_id: null, taxi_price_eur: null,
+  taxi_arrival: false, taxi_departure: false, create_arrival_trip: false, create_departure_trip: false, taxi_driver_id: null, taxi_price_eur: null,
   luggage_count: 0, boardbag_count: 0,
   // Filled from Options → Pricing when the wizard opens: the rate used to be a 5
   // hardcoded here, which nobody could change without a developer.
@@ -436,7 +440,8 @@ interface WizardProps {
   /** Sum of non-discount payments already recorded — the accounting source of truth */
   recordedPaid: number
   onCancel: () => void
-  onSave: (data: WizardData, isNew: boolean, editingId?: string | null) => void
+  /** `opened` = the form as it was opened: an edit only writes what differs from it. */
+  onSave: (data: WizardData, isNew: boolean, editingId: string | null, opened: WizardData) => void
   lang: Lang
 }
 
@@ -444,6 +449,8 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
   const [step, setStep] = useState(1)
   const [maxReached, setMaxReached] = useState(isEditing ? 6 : 1)
   const [d, setD] = useState<WizardData>(initial)
+  // Frozen: `initial` is rebuilt from live data on every render of the page.
+  const [opened] = useState<WizardData>(initial)
   // Opened from a quote for someone not yet a client: the new-client form, filled.
   const [creatingClient, setCreatingClient] = useState(() => !initial.client_id && !!initial.new_client_first_name)
   const [clientSearch, setClientSearch] = useState('')
@@ -601,6 +608,36 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
     4: true,
     5: true,
     6: true,
+  }
+
+  const hasTrip = (type: TaxiTrip['type']) => taxiTrips.some(t => t.booking_id === editingBookingId && t.type === type)
+  const missingTrips = isEditing && d.status !== 'cancelled'
+    ? [d.taxi_arrival && !hasTrip('aero-to-center') && 'arrival', d.taxi_departure && !hasTrip('center-to-aero') && 'departure'].filter(Boolean)
+    : []
+
+  /** Under a taxi box, when editing: what saving will do, or will not do. */
+  function transferNote(leg: 'arrival' | 'departure') {
+    if (!isEditing) return null
+    const wanted = leg === 'arrival' ? d.taxi_arrival : d.taxi_departure
+    const exists = hasTrip(leg === 'arrival' ? 'aero-to-center' : 'center-to-aero')
+    if (!wanted) return exists && (
+      <p className="text-xs text-amber-600 dark:text-amber-400">⚠ A transfer already exists for this booking in Taxis — unchecking here won't remove it, delete it there if it's no longer needed.</p>
+    )
+    if (exists || d.status === 'cancelled') return null
+    const wantedBefore = leg === 'arrival' ? opened.taxi_arrival : opened.taxi_departure
+    const requested = leg === 'arrival' ? d.create_arrival_trip : d.create_departure_trip
+    const setRequested = (v: boolean) => update(leg === 'arrival' ? { create_arrival_trip: v } : { create_departure_trip: v })
+    if (!wantedBefore) return <p className="text-xs text-gray-400 dark:text-gray-400">A transfer request will be created in Taxis when you save.</p>
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-xs text-amber-800 dark:text-amber-400">
+        <span>{requested
+          ? 'A transfer request will be created in Taxis when you save.'
+          : '⚠ No transfer in Taxis for this booking. Fine if the taxi is shared with another booking.'}</span>
+        <button type="button" onClick={() => setRequested(!requested)} className="shrink-0 font-semibold underline py-1">
+          {requested ? 'Undo' : 'Create transfer'}
+        </button>
+      </div>
+    )
   }
 
   return (
@@ -849,6 +886,13 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                   </p>
                 )
               })()}
+
+              {/* Cancelling may have deleted the transfers; reactivating does not bring them back. */}
+              {opened.status === 'cancelled' && missingTrips.length > 0 && (
+                <p className="text-sm text-amber-800 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 rounded-lg px-3 py-2 font-medium">
+                  🚕 This booking is active again but has no {missingTrips.join(' or ')} transfer in Taxis. Create it from the Transport step if needed.
+                </p>
+              )}
 
               <Field label="Rooms" hint="Optional — can be assigned later in the planning view">
                 <div className="space-y-2">
@@ -1164,12 +1208,7 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                       className="w-4 h-4 rounded border-gray-300 dark:border-gray-700" />
                     <span className="text-sm text-gray-700 dark:text-gray-300">🚕 Taxi needed on arrival</span>
                   </label>
-                  {isEditing && !d.taxi_arrival && taxiTrips.some(t => t.booking_id === editingBookingId && t.type === 'aero-to-center') && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">⚠ A transfer already exists for this booking in Taxis — unchecking here won't remove it, delete it there if it's no longer needed.</p>
-                  )}
-                  {isEditing && d.taxi_arrival && !taxiTrips.some(t => t.booking_id === editingBookingId && t.type === 'aero-to-center') && (
-                    <p className="text-xs text-gray-400 dark:text-gray-400">A transfer request will be created in Taxis when you save.</p>
-                  )}
+                  {transferNote('arrival')}
                 </div>
               </div>
 
@@ -1189,12 +1228,7 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
                       className="w-4 h-4 rounded border-gray-300 dark:border-gray-700" />
                     <span className="text-sm text-gray-700 dark:text-gray-300">🚕 Taxi needed on departure</span>
                   </label>
-                  {isEditing && !d.taxi_departure && taxiTrips.some(t => t.booking_id === editingBookingId && t.type === 'center-to-aero') && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">⚠ A transfer already exists for this booking in Taxis — unchecking here won't remove it, delete it there if it's no longer needed.</p>
-                  )}
-                  {isEditing && d.taxi_departure && !taxiTrips.some(t => t.booking_id === editingBookingId && t.type === 'center-to-aero') && (
-                    <p className="text-xs text-gray-400 dark:text-gray-400">A transfer request will be created in Taxis when you save.</p>
-                  )}
+                  {transferNote('departure')}
                 </div>
               </div>
 
@@ -1433,15 +1467,20 @@ function BookingWizard({ initial, clients, clientsLoading, rooms, accommodations
             </button>
           )}
           <div className="flex-1" />
-          {step < 6 ? (
+          {step < 6 && (
             <button type="button" onClick={next} disabled={!canProceed[step]}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 dark:disabled:text-gray-500 text-white rounded-lg font-semibold text-sm transition-colors">
+              className={isEditing
+                ? 'px-4 py-2.5 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 text-gray-700 dark:text-gray-300 rounded-lg font-medium text-sm'
+                : 'px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 dark:disabled:text-gray-500 text-white rounded-lg font-semibold text-sm transition-colors'}>
               {i18n.common.btn_next[lang]} →
             </button>
-          ) : (
-            <button type="button" onClick={() => onSave(d, !isEditing, editingBookingId)}
-              className="px-8 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold text-sm transition-colors">
-              ✓ {i18n.bookings.btn_save_booking[lang]}
+          )}
+          {/* Editing: save from any step. Creating: only at the end. */}
+          {(isEditing || step === 6) && (
+            <button type="button" onClick={() => onSave(d, !isEditing, editingBookingId, opened)}
+              disabled={isEditing && !(canProceed[1] && canProceed[2])}
+              className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-gray-200 dark:disabled:bg-gray-700 disabled:text-gray-400 dark:disabled:text-gray-500 text-white rounded-lg font-semibold text-sm transition-colors">
+              ✓ {isEditing ? i18n.common.btn_save[lang] : i18n.bookings.btn_save_booking[lang]}
             </button>
           )}
         </div>
@@ -1573,7 +1612,8 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
   // the rate is shown and editable on the booking, so a missing one is visible.
   const centerAccessRate = getConfiguredRate(priceItemsData, 'center_access') ?? 0
   const { data: taxiDrivers } = useTaxiDrivers()
-  const { data: taxiTrips, refresh: refreshTaxiTrips } = useTaxiTrips()
+  const taxiTripsQ = useTaxiTrips()
+  const { data: taxiTrips, refresh: refreshTaxiTrips } = taxiTripsQ
   const participantsQ = useBookingParticipants()
   const participantsData = participantsQ.data
   const { data: lessonsData } = useTable<Lesson>('lessons')
@@ -1605,6 +1645,8 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
   const editSources = [
     { loading, error }, { loading: clientsLoading, error: clientsError },
     bookingRoomsQ, bookingRoomPricesQ, roomsQ, accommodationsQ, roomRatesQ, externalStaysQ, participantsQ,
+    // Not loaded yet, every transfer looks missing — and saving could double one.
+    taxiTripsQ,
   ]
   const editDataLoading = editSources.some(q => q.loading)
   const editDataError = editSources.find(q => q.error)?.error ?? null
@@ -1622,6 +1664,9 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
    *  answer "who is in #023", not to turn the list into a wall of names. */
   const [openGuestsId, setOpenGuestsId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** The last save of the open form went through only in part: the next one must
+   *  write everything, the form as opened no longer matches the database. */
+  const savedInPart = useRef(false)
 
   const getClientName = (id: string) => {
     const c = clients.find(c => c.id === id)
@@ -1642,7 +1687,7 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
   }
 
   function openNew() { setWizard({ open: true, editing: null }) }
-  function openEdit(b: Booking) { setWizard({ open: true, editing: b }) }
+  function openEdit(b: Booking) { savedInPart.current = false; setWizard({ open: true, editing: b }) }
   function closeWizard() { setWizard({ open: false, editing: null }) }
 
   useEffect(() => {
@@ -1651,12 +1696,15 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     if (b) { openEdit(b); onEditOpened?.() }
   }, [initialEditBookingId, bookings, loading])
 
-  async function handleSave(data: WizardData, isNew: boolean, editingId: string | null = null) {
+  async function handleSave(data: WizardData, isNew: boolean, editingId: string | null, opened: WizardData) {
     setSaving(true)
+    const writeAll = isNew || savedInPart.current
+    const edited = editedParts(opened, data)
     let clientId = data.client_id
 
     // 0. Check for date conflicts on rooms
-    const hasConflict = data.room_ids.some(roomId => {
+    //    (an edit that moves neither dates, rooms nor status takes no new room)
+    const hasConflict = (writeAll || edited.occupancy) && data.room_ids.some(roomId => {
       const existingBookings = bookings.filter(b =>
         b.id !== editingId && // exclude current booking if editing
         bookingRooms.some(br => br.booking_id === b.id && br.room_id === roomId)
@@ -1749,37 +1797,38 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     }
 
     // 2. Insert or update booking
-    const bookingFields = {
-      client_id: clientId,
-      agency_id: data.agency_id || null,
-      linked_booking_id: data.linked_booking_id || null,
-      check_in: data.check_in,
-      check_out: data.check_out,
-      visa_entry_date: data.visa_entry_date || null,
-      visa_exit_date: data.visa_exit_date || null,
-      status: data.status,
-      notes: data.notes || null,
+    const fieldsOf = (w: WizardData, forClient: string) => ({
+      client_id: forClient,
+      agency_id: w.agency_id || null,
+      linked_booking_id: w.linked_booking_id || null,
+      check_in: w.check_in,
+      check_out: w.check_out,
+      visa_entry_date: w.visa_entry_date || null,
+      visa_exit_date: w.visa_exit_date || null,
+      status: w.status,
+      notes: w.notes || null,
       // num_* counters derived from the per-traveler activity flags (kept in sync below)
-      ...activityCountColumns(data.participants.filter(p => p.first_name.trim())),
-      center_access_rate: data.center_access_rate,
-      arrival_time: data.arrival_time || null,
-      departure_time: data.departure_time || null,
-      ...travelPatch(data),
-      luggage_count: data.luggage_count,
-      boardbag_count: data.boardbag_count,
-      taxi_arrival: data.taxi_arrival,
-      taxi_departure: data.taxi_departure,
-      couples_count: data.couples_count,
-      children_count: data.children_count,
+      ...activityCountColumns(w.participants.filter(p => p.first_name.trim())),
+      center_access_rate: w.center_access_rate,
+      arrival_time: w.arrival_time || null,
+      departure_time: w.departure_time || null,
+      ...travelPatch(w),
+      luggage_count: w.luggage_count,
+      boardbag_count: w.boardbag_count,
+      taxi_arrival: w.taxi_arrival,
+      taxi_departure: w.taxi_departure,
+      couples_count: w.couples_count,
+      children_count: w.children_count,
       // No amount_paid: the column was dropped (2026-10-19). The field of step 6
       // only feeds the payment it creates below.
       // The label, resolved to English like the public form does, so a source
       // picked here and one picked there are the same answer in the stats.
-      referral_source: referralLabel({ sourceId: data.source_id, freeText: data.referral_source }, sources) || null,
+      referral_source: referralLabel({ sourceId: w.source_id, freeText: w.referral_source }, sources) || null,
       emergency_contact_name: null,
       emergency_contact_phone: null,
       emergency_contact_email: null,
-    }
+    })
+    const bookingFields = fieldsOf(data, clientId)
 
     let bookingId: string
     if (isNew) {
@@ -1797,19 +1846,24 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
       }
       bookingId = saved.id
     } else {
-      const { data: saved, error: bookingErr } = await supabase
-        .from('bookings')
-        .update({ ...bookingFields, import_id: wizard.editing?.import_id ?? null })
-        .eq('id', wizard.editing!.id)
-        .select('id')
-        .single()
-      if (bookingErr) {
-        console.error('Booking update error:', bookingErr)
-        notifyError('Error saving booking: ' + bookingErr.message)
-        setSaving(false)
-        return
+      bookingId = wizard.editing!.id
+      const patch = writeAll ? bookingFields : changedFields(fieldsOf(opened, opened.client_id), bookingFields)
+      // The form shows today's rate when none was frozen; without it, the center
+      // access of this booking would be billed 0.
+      if (bookingFields.num_center_access > 0 && wizard.editing!.center_access_rate == null) {
+        patch.center_access_rate = bookingFields.center_access_rate
       }
-      bookingId = saved.id
+      if (Object.keys(patch).length > 0) {
+        // .select().single(): an update that reaches no row must be an error.
+        const { error: bookingErr } = await supabase
+          .from('bookings').update(patch).eq('id', bookingId).select('id').single()
+        if (bookingErr) {
+          console.error('Booking update error:', bookingErr)
+          notifyError('Error saving booking: ' + bookingErr.message)
+          setSaving(false)
+          return
+        }
+      }
     }
 
     // Steps 2b and 4–7 each write a different table, and none of them used to
@@ -1825,8 +1879,9 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     //     statistic. Here the worst case is a line in the "not everything went
     //     with it" summary, and the label is already saved either way.
     const chosenSourceId = data.source_id && data.source_id !== 'other' ? data.source_id : null
-    const { error: sourceErr } = await supabase.from('bookings')
-      .update({ source_id: chosenSourceId }).eq('id', bookingId)
+    const { error: sourceErr } = writeAll || data.source_id !== opened.source_id
+      ? await supabase.from('bookings').update({ source_id: chosenSourceId }).eq('id', bookingId)
+      : { error: null }
     if (sourceErr) problems.push(`the "how did you hear about us" answer was not recorded (${sourceErr.message})`)
 
     // 3. Guests — reconcile, never wipe. lessons, equipment_rentals and
@@ -1853,47 +1908,49 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     })() : []
     const guests = named.length > 0 ? named : autoList
 
-    const { data: dbRows, error: selErr } = await supabase.from('booking_participants').select('id').eq('booking_id', bookingId)
-    if (selErr) {
-      problems.push(`the guest list could not be read, so guests were left unchanged (${selErr.message})`)
-    } else {
-      const dbIds = new Set((dbRows ?? []).map(r => r.id as string))
-      const loadedIds = new Set(data.loaded_participant_ids)
-      const unknownIds = [...dbIds].filter(id => !loadedIds.has(id))
-      if (unknownIds.length > 0) {
-        // The database holds guests this form never displayed (it was opened
-        // before they loaded, or someone added them meanwhile). Saving the form's
-        // list would delete them — how #028 lost three travellers. Leave it all.
-        problems.push(`the guest list changed since this booking was opened, so guests were left unchanged — re-open the booking to edit them`)
+    if (writeAll || edited.guests) {
+      const { data: dbRows, error: selErr } = await supabase.from('booking_participants').select('id').eq('booking_id', bookingId)
+      if (selErr) {
+        problems.push(`the guest list could not be read, so guests were left unchanged (${selErr.message})`)
       } else {
-        const keptGuests = guests.filter(p => dbIds.has(p.id))
-        const newGuests  = guests.filter(p => !dbIds.has(p.id))
-        const removedIds = [...dbIds].filter(id => !keptGuests.some(p => p.id === id))
-
-        if (removedIds.length > 0) {
-          const { error } = await supabase.from('booking_participants').delete().in('id', removedIds)
-          if (error) problems.push(`removed guests could not be deleted (${error.message})`)
-        }
-        for (const p of keptGuests) {
-          const { error } = await supabase.from('booking_participants').update(guestRow(p)).eq('id', p.id)
-          if (error) problems.push(`guest ${p.first_name} could not be updated (${error.message})`)
-        }
-        if (newGuests.length > 0) {
-          const { error } = await supabase.from('booking_participants').insert(
-            newGuests.map(p => ({ booking_id: bookingId, ...guestRow(p), notes: null }))
-          )
-          if (error) problems.push(`new guests could not be saved (${error.message})`)
-        }
-
-        // Reload this booking's guests so every screen sees the real ids
-        const { data: fresh, error: freshErr } = await supabase.from('booking_participants').select('*').eq('booking_id', bookingId)
-        if (freshErr) {
-          problems.push(`the guest list could not be reloaded (${freshErr.message})`)
+        const dbIds = new Set((dbRows ?? []).map(r => r.id as string))
+        const loadedIds = new Set(data.loaded_participant_ids)
+        const unknownIds = [...dbIds].filter(id => !loadedIds.has(id))
+        if (unknownIds.length > 0) {
+          // The database holds guests this form never displayed (it was opened
+          // before they loaded, or someone added them meanwhile). Saving the form's
+          // list would delete them — how #028 lost three travellers. Leave it all.
+          problems.push(`the guest list changed since this booking was opened, so guests were left unchanged — re-open the booking to edit them`)
         } else {
-          setBookingParticipants(prev => [
-            ...prev.filter(p => p.booking_id !== bookingId),
-            ...((fresh ?? []) as BookingParticipant[]),
-          ])
+          const keptGuests = guests.filter(p => dbIds.has(p.id))
+          const newGuests  = guests.filter(p => !dbIds.has(p.id))
+          const removedIds = [...dbIds].filter(id => !keptGuests.some(p => p.id === id))
+
+          if (removedIds.length > 0) {
+            const { error } = await supabase.from('booking_participants').delete().in('id', removedIds)
+            if (error) problems.push(`removed guests could not be deleted (${error.message})`)
+          }
+          for (const p of keptGuests) {
+            const { error } = await supabase.from('booking_participants').update(guestRow(p)).eq('id', p.id)
+            if (error) problems.push(`guest ${p.first_name} could not be updated (${error.message})`)
+          }
+          if (newGuests.length > 0) {
+            const { error } = await supabase.from('booking_participants').insert(
+              newGuests.map(p => ({ booking_id: bookingId, ...guestRow(p), notes: null }))
+            )
+            if (error) problems.push(`new guests could not be saved (${error.message})`)
+          }
+
+          // Reload this booking's guests so every screen sees the real ids
+          const { data: fresh, error: freshErr } = await supabase.from('booking_participants').select('*').eq('booking_id', bookingId)
+          if (freshErr) {
+            problems.push(`the guest list could not be reloaded (${freshErr.message})`)
+          } else {
+            setBookingParticipants(prev => [
+              ...prev.filter(p => p.booking_id !== bookingId),
+              ...((fresh ?? []) as BookingParticipant[]),
+            ])
+          }
         }
       }
     }
@@ -1902,13 +1959,15 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     //    Destructive on purpose: the old set goes before the new one lands, so a
     //    failed re-insert leaves the booking with NO rooms. That has to be said
     //    out loud — not discovered weeks later in the planning.
-    const { error: roomsDelErr } = await supabase.from('booking_rooms').delete().eq('booking_id', bookingId)
-    if (roomsDelErr) problems.push(`Rooms were not updated (${roomsDelErr.message}). The previous ones are still in place.`)
-    else if (data.room_ids.length > 0) {
-      const { error: roomsInsErr } = await supabase.from('booking_rooms').insert(
-        data.room_ids.map(rid => ({ booking_id: bookingId, room_id: rid }))
-      )
-      if (roomsInsErr) problems.push(`⚠️ THIS BOOKING NOW HAS NO ROOMS (${roomsInsErr.message}). Re-open it and set them again.`)
+    if (writeAll || edited.rooms) {
+      const { error: roomsDelErr } = await supabase.from('booking_rooms').delete().eq('booking_id', bookingId)
+      if (roomsDelErr) problems.push(`Rooms were not updated (${roomsDelErr.message}). The previous ones are still in place.`)
+      else if (data.room_ids.length > 0) {
+        const { error: roomsInsErr } = await supabase.from('booking_rooms').insert(
+          data.room_ids.map(rid => ({ booking_id: bookingId, room_id: rid }))
+        )
+        if (roomsInsErr) problems.push(`⚠️ THIS BOOKING NOW HAS NO ROOMS (${roomsInsErr.message}). Re-open it and set them again.`)
+      }
     }
 
     // 5. Booking room prices (delete all + re-insert)
@@ -1919,47 +1978,51 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     //    note if the price itself did not change. Before, any edit of the
     //    booking silently wiped them. Keys are only sent when set, so a column
     //    not yet migrated is never named in the insert.
-    const previousPrices = isNew ? [] : bookingRoomPricesData.filter(p => p.booking_id === bookingId)
-    const { error: pricesDelErr } = await supabase.from('booking_room_prices').delete().eq('booking_id', bookingId)
-    if (pricesDelErr) problems.push(`Room prices were not updated (${pricesDelErr.message}). The previous ones are still in place.`)
-    else if (data.room_ids.length > 0) {
-      const { error: pricesInsErr } = await supabase.from('booking_room_prices').insert(
-        data.room_ids.map(rid => {
-          const prev = previousPrices.find(p => p.room_id === rid)
-          const price = data.room_prices[rid] ?? 0
-          return {
-            booking_id: bookingId,
-            room_id: rid,
-            price_per_night: price,
-            override_note: prev && prev.price_per_night === price ? prev.override_note : null,
-            ...(prev?.agency_billing_line_id ? { agency_billing_line_id: prev.agency_billing_line_id } : {}),
-            ...(prev?.paid_to_owner ? { paid_to_owner: true } : {}),
-          }
-        })
-      )
-      if (pricesInsErr) problems.push(`⚠️ THIS BOOKING HAS NO FROZEN PRICES (${pricesInsErr.message}). Re-open it and set them again, or it will be billed at today's rates.`)
+    if (writeAll || edited.roomPrices) {
+      const previousPrices = isNew ? [] : bookingRoomPricesData.filter(p => p.booking_id === bookingId)
+      const { error: pricesDelErr } = await supabase.from('booking_room_prices').delete().eq('booking_id', bookingId)
+      if (pricesDelErr) problems.push(`Room prices were not updated (${pricesDelErr.message}). The previous ones are still in place.`)
+      else if (data.room_ids.length > 0) {
+        const { error: pricesInsErr } = await supabase.from('booking_room_prices').insert(
+          data.room_ids.map(rid => {
+            const prev = previousPrices.find(p => p.room_id === rid)
+            const price = data.room_prices[rid] ?? 0
+            return {
+              booking_id: bookingId,
+              room_id: rid,
+              price_per_night: price,
+              override_note: prev && prev.price_per_night === price ? prev.override_note : null,
+              ...(prev?.agency_billing_line_id ? { agency_billing_line_id: prev.agency_billing_line_id } : {}),
+              ...(prev?.paid_to_owner ? { paid_to_owner: true } : {}),
+            }
+          })
+        )
+        if (pricesInsErr) problems.push(`⚠️ THIS BOOKING HAS NO FROZEN PRICES (${pricesInsErr.message}). Re-open it and set them again, or it will be billed at today's rates.`)
+      }
     }
 
     // 5b. External stays (delete all + re-insert, same shape as the rooms above).
     //     Nothing to freeze per night here: the row IS the agreed price, for the
     //     whole stay. One row per externally-billed accommodation, even when the
     //     booking occupies several of its spots.
-    const { error: extDelErr } = await supabase
-      .from('external_accommodation_bookings').delete().eq('booking_id', bookingId)
-    if (extDelErr) problems.push(`External stays were not updated (${extDelErr.message}). The previous ones are still in place.`)
-    else {
-      const extRows = Object.entries(data.external_stays).map(([accId, amt]) => ({
-        booking_id:       bookingId,
-        accommodation_id: accId,
-        check_in:         data.check_in,
-        check_out:        data.check_out,
-        total_cost:       amt.cost,
-        total_sell_price: amt.sell,
-        notes:            null,
-      }))
-      if (extRows.length > 0) {
-        const { error: extInsErr } = await supabase.from('external_accommodation_bookings').insert(extRows)
-        if (extInsErr) problems.push(`⚠️ THE EXTERNAL STAY WAS NOT SAVED (${extInsErr.message}). Its cost and price are lost — re-open the booking and set them again.`)
+    if (writeAll || edited.externalStays) {
+      const { error: extDelErr } = await supabase
+        .from('external_accommodation_bookings').delete().eq('booking_id', bookingId)
+      if (extDelErr) problems.push(`External stays were not updated (${extDelErr.message}). The previous ones are still in place.`)
+      else {
+        const extRows = Object.entries(data.external_stays).map(([accId, amt]) => ({
+          booking_id:       bookingId,
+          accommodation_id: accId,
+          check_in:         data.check_in,
+          check_out:        data.check_out,
+          total_cost:       amt.cost,
+          total_sell_price: amt.sell,
+          notes:            null,
+        }))
+        if (extRows.length > 0) {
+          const { error: extInsErr } = await supabase.from('external_accommodation_bookings').insert(extRows)
+          if (extInsErr) problems.push(`⚠️ THE EXTERNAL STAY WAS NOT SAVED (${extInsErr.message}). Its cost and price are lost — re-open the booking and set them again.`)
+        }
       }
     }
 
@@ -1971,7 +2034,7 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     //    that column is stale, and typing the real total over it paid twice.
     const prevPaid  = isNew ? 0 : recordedPaidFor(wizard.editing?.id)
     const paidDelta = data.amount_paid - prevPaid
-    if (paidDelta > 0) {
+    if (paidDelta > 0 && (isNew || edited.amountPaid)) {
       const { error: payErr } = await supabase.from('payments').insert({
         booking_id:  bookingId,
         date:        todayISO(),
@@ -1985,16 +2048,10 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
       if (payErr) problems.push(`⚠️ THE ${paidDelta}€ PAYMENT WAS NOT RECORDED (${payErr.message}). Add it by hand in Accounting → Bookings.`)
     }
 
-    // 7. Auto-create taxi trips — on a new booking, or on an edit, whenever the
-    //    checkbox is on and no trip of that leg exists yet for this booking.
-    //    Existence, not "did the checkbox just change", is the right condition:
-    //    it also self-heals a booking whose checkbox was already on with no
-    //    trip behind it (the exact gap that prompted this — edits used to skip
-    //    trip creation entirely), and re-saving an already-covered booking still
-    //    creates nothing, so it stays as idempotent as the payment delta above.
-    //    Never for a cancelled booking: the checkboxes stay as the client asked,
-    //    but recreating the transfers deleted below would undo 0 ter. Set back
-    //    to confirmed/provisional, the self-heal brings them back.
+    // 7. Auto-create taxi trips — when to is decided by shouldCreateTransfer().
+    //    An edit used to re-create any missing trip behind a ticked box, so a
+    //    transfer deleted on purpose, or shared with another booking, came back
+    //    at every save. Now the Transport step says it is missing and offers it.
     if (tripsToDelete.length > 0) {
       const { error: delErr } = await supabase.from('taxi_trips').delete().in('id', tripsToDelete)
       if (delErr) problems.push(`The taxi transfers were NOT deleted (${delErr.message}). Remove them in Taxis — a driver could still be sent.`)
@@ -2002,8 +2059,14 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     }
     const existingTripTypes = new Set(taxiTrips.filter(t => t.booking_id === bookingId).map(t => t.type))
     const isCancelled       = data.status === 'cancelled'
-    const wantsNewArrival   = !isCancelled && data.taxi_arrival   && !existingTripTypes.has('aero-to-center')
-    const wantsNewDeparture = !isCancelled && data.taxi_departure && !existingTripTypes.has('center-to-aero')
+    const wantsNewArrival   = shouldCreateTransfer({
+      isNew, cancelled: isCancelled, tripExists: existingTripTypes.has('aero-to-center'),
+      wantedBefore: opened.taxi_arrival, wantedNow: data.taxi_arrival, requested: data.create_arrival_trip,
+    })
+    const wantsNewDeparture = shouldCreateTransfer({
+      isNew, cancelled: isCancelled, tripExists: existingTripTypes.has('center-to-aero'),
+      wantedBefore: opened.taxi_departure, wantedNow: data.taxi_departure, requested: data.create_departure_trip,
+    })
 
     if (wantsNewArrival || wantsNewDeparture) {
       const nbPersons = data.participants.filter(p => p.first_name.trim()).length || 1
@@ -2063,6 +2126,7 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     setSaving(false)
 
     if (problems.length > 0) {
+      savedInPart.current = true
       // The booking row itself saved (steps 1–3 return early on failure); it is
       // the rows hanging off it that are missing. Keep the wizard open so the
       // booking is right there to fix.

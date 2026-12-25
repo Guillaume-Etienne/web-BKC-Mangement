@@ -4,9 +4,17 @@
 > `.claude/archive/memory/backlog_closed_2026.md` (1600 lignes d'historique, décisions et
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
+## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, jamais vu à l'écran)
+- `utils/bookingEdits.ts` (testé) : diff entre le formulaire à l'ouverture et à l'enregistrement → chambres, prix figés, séjours externes, voyageurs, paiement et colonnes de la résa non modifiés ne sont plus réécrits. Création inchangée.
+- Taxi : en édition, trajet créé **seulement** si la case vient d'être cochée ou via le bouton « Create transfer » (étape Transport). Avant : tout trajet supprimé ou partagé revenait à chaque Save. Conséquence : réactiver une résa annulée ne recrée plus ses taxis, un avertissement s'affiche à l'étape Stay.
+- ⬜ Vu dans le code, pas corrigé : le contrôle de conflit au Save (`hasConflict`) compte aussi les résas **annulées**, contrairement à la liste des chambres.
+
+## 🔢 2026-12-16 — Champs numériques corrigés `9ccfcf6` (poussé, vu TEST ✅ par agent Haiku)
+- Nouveau `components/common/NumInput.tsx` (texte local, champ vidable, virgule OK) sur ~37 champs ; flèches `step="any"` + `min="0"` (plus de 1,01) ; montants € plus limités aux entiers. **À éviter** : `min="0.01"`, `parseFloat(..)||0` sur un champ contrôlé. Reste : vu PROD après déploiement.
+
 ## 🔔 2026-12-15 — Panneau de prix du centre (physique) : encore à **5 €/jour** pour le center access, le tarif est **7 €/jour** → à mettre à jour (gui, **à rappeler**)
 
-## 🏷️ 2026-12-15 — Remise « pour une personne » dans le détail par guest (code commité, **à pousser**, jamais vu à l'écran)
+## 🏷️ 2026-12-15 — Remise « pour une personne » dans le détail par guest (code **poussé** 16/12 `6546ca6`, jamais vu à l'écran)
 - gui : #92 Magdalena + Nicole ont chacune une remise de 120 € (4 nuits de B1 payées au Palmeiras × 30 €/pers/nuit) ; elle devait apparaître sur la carte de chacune. Lève la limite « remises au niveau de la résa » (option A du 15/11) **seulement pour une remise qui nomme une personne** — les autres restent au niveau de la résa.
 - Migration `2026-12-15d_payments_participant` (`payments.participant_id` nullable, FK `booking_participants` ON DELETE SET NULL) : **TEST ✅ + PROD ✅ 15/12** (additive, l'ancien bundle n'est pas touché).
 - Code : `personDiscountItems()` (`utils/perPersonSplit.ts`, catégorie `discounts` en dernier) → carte de la personne en négatif ; `expectedTotal` = total + ces remises (le contrôle « les parts font… » reste juste) ; formulaire de remise : liste « Pour qui » (≥ 2 voyageurs) + pastille « → Prénom » dans la liste des paiements ; page client : `participant_id` ajouté au select, libellé `discounts`. Le journal « Day by day » ne les voit pas (volontaire). Tests : `perPersonSplit.test.ts`.
