@@ -5,6 +5,7 @@
 > vérifications). Ici : **l'ouvert uniquement.** Une ligne close se raye et se déplace.
 
 ## 🔔 URGENT — réserver l'hôtel Sunset pour la demande Adékua (devis Q-1), 10 → 20/01/2027, 1 couple (**à rappeler à gui à chaque session tant que ce n'est pas fait**)
+- 🔔 **Aussi à rappeler : gui doit lui envoyer la proposition Adékua complète** (Q-1, prix des nuits à compléter). Dates saisies sur sa demande le 25/12 (Sunset du 10 au 13, suite à confirmer).
 - Eux veulent 3 nuits bloquées, puis prolonger si ça leur plaît (10 au maximum). gui, 25/12 : « il nous faudra vite réserver le Sunset ».
 - Tri des demandes du 25/12 (PROD) : résa **#103** créée depuis son formulaire (15 → 24/02, provisoire) — ⬜ **chambre à attribuer** (vue lagune promise, maison à louer en février), ⬜ taxi retour mis à 03:30 (le formulaire donnait l'heure du vol, 09:25) à confirmer ; #078 reliée à sa demande ; 4 demandes perdues avec relance au 01/06/2027 (`follow_up_at`, pas encore visible dans l'app).
 
