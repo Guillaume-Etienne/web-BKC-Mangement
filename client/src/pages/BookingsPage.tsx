@@ -1703,10 +1703,11 @@ export default function BookingsPage({ initialEditBookingId, onEditOpened, quote
     let clientId = data.client_id
 
     // 0. Check for date conflicts on rooms
-    //    (an edit that moves neither dates, rooms nor status takes no new room)
-    const hasConflict = (writeAll || edited.occupancy) && data.room_ids.some(roomId => {
+    //    (an edit that moves neither dates, rooms nor status takes no new room;
+    //    a cancelled booking holds none, whether it is this one or the other)
+    const hasConflict = data.status !== 'cancelled' && (writeAll || edited.occupancy) && data.room_ids.some(roomId => {
       const existingBookings = bookings.filter(b =>
-        b.id !== editingId && // exclude current booking if editing
+        b.id !== editingId && b.status !== 'cancelled' && // exclude current booking if editing
         bookingRooms.some(br => br.booking_id === b.id && br.room_id === roomId)
       )
       return existingBookings.some(b => {

@@ -13,7 +13,7 @@
 ## ✏️ 2026-12-25 — Éditer une résa : Save à chaque étape, n'écrit que ce qui a changé (**à pousser**, vu TEST ✅ 25/12 : note seule, Create transfer)
 - `utils/bookingEdits.ts` (testé) : diff entre le formulaire à l'ouverture et à l'enregistrement → chambres, prix figés, séjours externes, voyageurs, paiement et colonnes de la résa non modifiés ne sont plus réécrits. Création inchangée.
 - Taxi : en édition, trajet créé **seulement** si la case vient d'être cochée ou via le bouton « Create transfer » (étape Transport). Avant : tout trajet supprimé ou partagé revenait à chaque Save. Conséquence : réactiver une résa annulée ne recrée plus ses taxis, un avertissement s'affiche à l'étape Stay.
-- ⬜ Vu dans le code, pas corrigé : le contrôle de conflit au Save (`hasConflict`) compte aussi les résas **annulées**, contrairement à la liste des chambres.
+- Contrôle de conflit au Save (`hasConflict`) : ignore désormais les résas **annulées** (l'autre comme celle qu'on annule), comme la liste des chambres. Jamais vu à l'écran.
 
 ## 🔢 2026-12-16 — Champs numériques corrigés `9ccfcf6` (poussé, vu TEST ✅ par agent Haiku)
 - Nouveau `components/common/NumInput.tsx` (texte local, champ vidable, virgule OK) sur ~37 champs ; flèches `step="any"` + `min="0"` (plus de 1,01) ; montants € plus limités aux entiers. **À éviter** : `min="0.01"`, `parseFloat(..)||0` sur un champ contrôlé. Reste : vu PROD après déploiement.
